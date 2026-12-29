@@ -1,0 +1,133 @@
+diff --git a/crates/tatic/src/jit/hd_corpus_tests.rs b/crates/tatic/src/jit/hd_corpus_tests.rs
+index a55fc0b2..24c5ed57 100644
+--- a/crates/tatic/src/jit/hd_corpus_tests.rs
++++ b/crates/tatic/src/jit/hd_corpus_tests.rs
+@@ -99,3 +99,70 @@ fn the_hd_routines_with_and_without_the_table_step() {
+         assert!(failed.is_empty(), "{} routine arms not installed or wrong:\n{}", failed.len(), failed.join("\n"));
+     });
+ }
++
++/// SPIKE: the 1,075 compositions in the form the engine keeps, with and without substituting a total operator argument
++/// used at most once. `SP` rows: module functions and instructions off and on, and the steps whose argument is an
++/// operator. A composition the spike changes is installed and compared with `eval` (`INST` rows).
++#[test]
++#[ignore]
++fn spike_substitute_a_single_use_operator_argument() {
++    use crate::jit::specialise::SPIKE_OFF;
++    use crate::lang::term::Term;
++    use crate::testing::law_proposer::hd_routines;
++    use crate::verify::spec_check::{Kind, Laws, applied};
++    use std::sync::atomic::Ordering::Relaxed;
++    on_big_thread(|| {
++        const V: [&str; 3] = ["x", "y", "z"];
++        let hd = hd_routines();
++        let texts: Vec<String> = routines().into_iter().map(|(_, t)| t).collect();
++        let none = Laws::default();
++        let measure = |s: &TermStore, h| {
++            let c = crate::jit::compile::compile_specialised(s, h, 3, &none).expect("a composition compiles");
++            let (mut ins, mut fns) = (0usize, 0usize);
++            for e in c.frag.records().into_iter().flatten() {
++                fns += 1;
++                tatic_wasm::machine::visit_ins(&e.code, &mut |_| ins += 1);
++            }
++            (fns, ins)
++        };
++        let (mut tot, mut changed, mut bad, start) = ([0usize; 2], 0usize, 0usize, Instant::now());
++        for f in 0..hd.len() {
++            for p in 0..hd[f].3 {
++                for g in 0..hd.len() {
++                    let inner = format!("({} {})", texts[g], V[..hd[g].3].join(" "));
++                    let args: Vec<&str> = (0..hd[f].3).map(|j| if j == p { inner.as_str() } else { V[j] }).collect();
++                    let text = format!("(lam (x y z) ({} {}))", texts[f], args.join(" "));
++                    let mut s = TermStore::new();
++                    let h = crate::support::samples::source(&mut s, &text);
++                    SPIKE_OFF.store(true, Relaxed);
++                    let off = measure(&s, h);
++                    SPIKE_OFF.store(false, Relaxed);
++                    let on = measure(&s, h);
++                    let (a_store, a) = applied(&s, h, 3).expect("closed");
++                    let sp = crate::jit::specialise::specialise(&a_store, a, &none);
++                    let ops = sp
++                        .trace
++                        .iter()
++                        .filter(|st| st.kind == Kind::BetaV && matches!(*sp.store.resolve(st.redex), Term::App(_, x) if matches!(sp.store.resolve(x), Term::Prim(..))))
++                        .count();
++                    tot[0] += off.1;
++                    tot[1] += on.1;
++                    println!("SP\t{}\t{p}\t{}\t{}\t{}\t{}\t{}\t{ops}\t{}", hd[f].0, hd[g].0, off.0, off.1, on.0, on.1, sp.trace.len());
++                    if ops == 0 {
++                        continue;
++                    }
++                    changed += 1;
++                    let one = Instant::now();
++                    let mut jit = JitEngine::new();
++                    let wrong = tuples(3).into_iter().find(|args| jit.apply(&s, h, args) != apply_term(&s, h, args));
++                    let st = &jit.stats;
++                    let counts = (st.compiled, st.interpreted, st.verification_failures, st.declined_no_universal_proof, st.declined_ill_typed);
++                    let ok = wrong.is_none() && counts == (1, 0, 0, 0, 0) && jit.is_kernel_verified(h, 3);
++                    bad += usize::from(!ok);
++                    println!("INST\t{}\t{p}\t{}\t{ok}\t{counts:?}\t{wrong:?}\t{} ms", hd[f].0, hd[g].0, one.elapsed().as_millis());
++                }
++            }
++        }
++        println!("TOTAL\toff\t{}\ton\t{}\tchanged\t{changed}\tnot installed\t{bad}\t{} ms", tot[0], tot[1], start.elapsed().as_millis());
++    });
++}
+diff --git a/crates/tatic/src/jit/specialise.rs b/crates/tatic/src/jit/specialise.rs
+index d3b11b86..b8fe28fd 100644
+--- a/crates/tatic/src/jit/specialise.rs
++++ b/crates/tatic/src/jit/specialise.rs
+@@ -365,10 +365,26 @@ fn reducible(s: &TermStore, spine: Hash, memos: &mut Memos) -> bool {
+             let (n, under) = occurrences(s, body, param, false, &mut memos.occurrences);
+             !has_free(s, a, 0, &mut memos.has_free) || n == 0 || (n == 1 && !under)
+         }
++        Term::Prim(..) if !SPIKE_OFF.load(std::sync::atomic::Ordering::Relaxed) && spike_total(s, a) => {
++            let param = (k - 1 - i) as u32;
++            let (n, under) = occurrences(s, body, param, false, &mut memos.occurrences);
++            n == 0 || (n == 1 && !under)
++        }
+         _ => false,
+     })
+ }
+ 
++pub(crate) static SPIKE_OFF: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
++
++/// SPIKE: an operator tree with no `div` or `mod`, over variables and literals.
++fn spike_total(s: &TermStore, t: Hash) -> bool {
++    match *s.resolve(t) {
++        Term::Var(_) | Term::Lit(_) => true,
++        Term::Prim(op, a, b) => !matches!(op.name(), "div" | "mod") && spike_total(s, a) && spike_total(s, b),
++        _ => false,
++    }
++}
++
+ fn has_free(s: &TermStore, t: Hash, depth: u32, memo: &mut HashMap<(Hash, u32), bool>) -> bool {
+     if let Some(&r) = memo.get(&(t, depth)) {
+         return r;
+diff --git a/crates/tatic/src/verify/spec_check.rs b/crates/tatic/src/verify/spec_check.rs
+index f19b4756..b29898c2 100644
+--- a/crates/tatic/src/verify/spec_check.rs
++++ b/crates/tatic/src/verify/spec_check.rs
+@@ -279,12 +279,21 @@ fn beta_v(s: &mut TermStore, redex: Hash) -> Result<Hash, &'static str> {
+     let &Term::Abs(body) = s.resolve(f) else {
+         return Err("redex head is not a lambda");
+     };
+-    if !is_value(s, a) {
++    if !is_value(s, a) && !spike_total(s, a) {
+         return Err("redex argument is not a value");
+     }
+     Ok(beta(s, body, a))
+ }
+ 
++/// SPIKE: an operator tree with no `div` or `mod`, over variables and literals.
++fn spike_total(s: &TermStore, t: Hash) -> bool {
++    match *s.resolve(t) {
++        Term::Var(_) | Term::Lit(_) => true,
++        Term::Prim(op, a, b) => !matches!(op.name(), "div" | "mod") && spike_total(s, a) && spike_total(s, b),
++        _ => false,
++    }
++}
++
+ /// A value: a `Var` (bound, since the source is closed), a `Lit`, an `Abs` or a `Rec`.
+ fn is_value(s: &TermStore, t: Hash) -> bool {
+     matches!(s.resolve(t), Term::Var(_) | Term::Lit(_) | Term::Abs(_) | Term::Rec(_))

@@ -1,0 +1,1351 @@
+SP	isolate lowest 1	0	isolate lowest 1	2	11	2	11	0	4
+SP	isolate lowest 1	0	clear lowest 1	2	11	2	11	0	4
+SP	isolate lowest 1	0	mask trailing 0s	2	13	2	13	0	4
+SP	isolate lowest 1	0	mask through lowest 1	2	11	2	11	0	4
+SP	isolate lowest 1	0	propagate lowest 1 right	2	11	2	11	0	4
+SP	isolate lowest 1	0	set lowest 0	2	11	2	11	0	5
+SP	isolate lowest 1	0	isolate lowest 0	2	13	2	13	0	5
+SP	isolate lowest 1	0	clear trailing 1s	2	11	2	11	0	5
+SP	isolate lowest 1	0	floor average	2	15	2	15	0	5
+SP	isolate lowest 1	0	ceiling average	2	15	2	15	0	5
+SP	isolate lowest 1	0	min via lt mask	2	17	2	17	0	5
+SP	isolate lowest 1	0	max via lt mask	2	17	2	17	0	5
+SP	isolate lowest 1	0	add via xor/and	2	15	2	15	0	5
+SP	isolate lowest 1	0	add via or/and	2	13	2	13	0	5
+SP	isolate lowest 1	0	sub via and/not	2	17	2	17	0	5
+SP	isolate lowest 1	0	xor via or-and	2	13	2	13	0	5
+SP	isolate lowest 1	0	and via add-or	2	13	2	13	0	5
+SP	isolate lowest 1	0	negate via not+1	2	11	2	11	0	5
+SP	isolate lowest 1	0	not via sub	2	9	2	9	0	4
+SP	isolate lowest 1	0	or via add	2	13	2	13	0	5
+SP	isolate lowest 1	0	or via de Morgan	2	15	2	15	0	5
+SP	isolate lowest 1	0	bit select	2	13	2	13	0	6
+SP	isolate lowest 1	0	majority	2	17	2	17	0	6
+SP	isolate lowest 1	0	swap-xor leftover	2	11	2	11	0	5
+SP	isolate lowest 1	0	3-way add	2	11	2	11	0	6
+SP	clear lowest 1	0	isolate lowest 1	2	11	2	11	0	4
+SP	clear lowest 1	0	clear lowest 1	2	11	2	11	0	4
+SP	clear lowest 1	0	mask trailing 0s	2	13	2	13	0	4
+SP	clear lowest 1	0	mask through lowest 1	2	11	2	11	0	4
+SP	clear lowest 1	0	propagate lowest 1 right	2	11	2	11	0	4
+SP	clear lowest 1	0	set lowest 0	2	11	2	11	0	5
+SP	clear lowest 1	0	isolate lowest 0	2	13	2	13	0	5
+SP	clear lowest 1	0	clear trailing 1s	2	11	2	11	0	5
+SP	clear lowest 1	0	floor average	2	15	2	15	0	5
+SP	clear lowest 1	0	ceiling average	2	15	2	15	0	5
+SP	clear lowest 1	0	min via lt mask	2	17	2	17	0	5
+SP	clear lowest 1	0	max via lt mask	2	17	2	17	0	5
+SP	clear lowest 1	0	add via xor/and	2	15	2	15	0	5
+SP	clear lowest 1	0	add via or/and	2	13	2	13	0	5
+SP	clear lowest 1	0	sub via and/not	2	17	2	17	0	5
+SP	clear lowest 1	0	xor via or-and	2	13	2	13	0	5
+SP	clear lowest 1	0	and via add-or	2	13	2	13	0	5
+SP	clear lowest 1	0	negate via not+1	2	11	2	11	0	5
+SP	clear lowest 1	0	not via sub	2	9	2	9	0	4
+SP	clear lowest 1	0	or via add	2	13	2	13	0	5
+SP	clear lowest 1	0	or via de Morgan	2	15	2	15	0	5
+SP	clear lowest 1	0	bit select	2	13	2	13	0	6
+SP	clear lowest 1	0	majority	2	17	2	17	0	6
+SP	clear lowest 1	0	swap-xor leftover	2	11	2	11	0	5
+SP	clear lowest 1	0	3-way add	2	11	2	11	0	6
+SP	mask trailing 0s	0	isolate lowest 1	2	13	2	13	0	4
+SP	mask trailing 0s	0	clear lowest 1	2	13	2	13	0	4
+SP	mask trailing 0s	0	mask trailing 0s	2	15	2	15	0	4
+SP	mask trailing 0s	0	mask through lowest 1	2	13	2	13	0	4
+SP	mask trailing 0s	0	propagate lowest 1 right	2	13	2	13	0	4
+SP	mask trailing 0s	0	set lowest 0	2	13	2	13	0	5
+SP	mask trailing 0s	0	isolate lowest 0	2	15	2	15	0	5
+SP	mask trailing 0s	0	clear trailing 1s	2	13	2	13	0	5
+SP	mask trailing 0s	0	floor average	2	17	2	17	0	5
+SP	mask trailing 0s	0	ceiling average	2	17	2	17	0	5
+SP	mask trailing 0s	0	min via lt mask	2	19	2	19	0	5
+SP	mask trailing 0s	0	max via lt mask	2	19	2	19	0	5
+SP	mask trailing 0s	0	add via xor/and	2	17	2	17	0	5
+SP	mask trailing 0s	0	add via or/and	2	15	2	15	0	5
+SP	mask trailing 0s	0	sub via and/not	2	19	2	19	0	5
+SP	mask trailing 0s	0	xor via or-and	2	15	2	15	0	5
+SP	mask trailing 0s	0	and via add-or	2	15	2	15	0	5
+SP	mask trailing 0s	0	negate via not+1	2	13	2	13	0	5
+SP	mask trailing 0s	0	not via sub	2	11	2	11	0	4
+SP	mask trailing 0s	0	or via add	2	15	2	15	0	5
+SP	mask trailing 0s	0	or via de Morgan	2	17	2	17	0	5
+SP	mask trailing 0s	0	bit select	2	15	2	15	0	6
+SP	mask trailing 0s	0	majority	2	19	2	19	0	6
+SP	mask trailing 0s	0	swap-xor leftover	2	13	2	13	0	5
+SP	mask trailing 0s	0	3-way add	2	13	2	13	0	6
+SP	mask through lowest 1	0	isolate lowest 1	2	11	2	11	0	4
+SP	mask through lowest 1	0	clear lowest 1	2	11	2	11	0	4
+SP	mask through lowest 1	0	mask trailing 0s	2	13	2	13	0	4
+SP	mask through lowest 1	0	mask through lowest 1	2	11	2	11	0	4
+SP	mask through lowest 1	0	propagate lowest 1 right	2	11	2	11	0	4
+SP	mask through lowest 1	0	set lowest 0	2	11	2	11	0	5
+SP	mask through lowest 1	0	isolate lowest 0	2	13	2	13	0	5
+SP	mask through lowest 1	0	clear trailing 1s	2	11	2	11	0	5
+SP	mask through lowest 1	0	floor average	2	15	2	15	0	5
+SP	mask through lowest 1	0	ceiling average	2	15	2	15	0	5
+SP	mask through lowest 1	0	min via lt mask	2	17	2	17	0	5
+SP	mask through lowest 1	0	max via lt mask	2	17	2	17	0	5
+SP	mask through lowest 1	0	add via xor/and	2	15	2	15	0	5
+SP	mask through lowest 1	0	add via or/and	2	13	2	13	0	5
+SP	mask through lowest 1	0	sub via and/not	2	17	2	17	0	5
+SP	mask through lowest 1	0	xor via or-and	2	13	2	13	0	5
+SP	mask through lowest 1	0	and via add-or	2	13	2	13	0	5
+SP	mask through lowest 1	0	negate via not+1	2	11	2	11	0	5
+SP	mask through lowest 1	0	not via sub	2	9	2	9	0	4
+SP	mask through lowest 1	0	or via add	2	13	2	13	0	5
+SP	mask through lowest 1	0	or via de Morgan	2	15	2	15	0	5
+SP	mask through lowest 1	0	bit select	2	13	2	13	0	6
+SP	mask through lowest 1	0	majority	2	17	2	17	0	6
+SP	mask through lowest 1	0	swap-xor leftover	2	11	2	11	0	5
+SP	mask through lowest 1	0	3-way add	2	11	2	11	0	6
+SP	propagate lowest 1 right	0	isolate lowest 1	2	11	2	11	0	4
+SP	propagate lowest 1 right	0	clear lowest 1	2	11	2	11	0	4
+SP	propagate lowest 1 right	0	mask trailing 0s	2	13	2	13	0	4
+SP	propagate lowest 1 right	0	mask through lowest 1	2	11	2	11	0	4
+SP	propagate lowest 1 right	0	propagate lowest 1 right	2	11	2	11	0	4
+SP	propagate lowest 1 right	0	set lowest 0	2	11	2	11	0	5
+SP	propagate lowest 1 right	0	isolate lowest 0	2	13	2	13	0	5
+SP	propagate lowest 1 right	0	clear trailing 1s	2	11	2	11	0	5
+SP	propagate lowest 1 right	0	floor average	2	15	2	15	0	5
+SP	propagate lowest 1 right	0	ceiling average	2	15	2	15	0	5
+SP	propagate lowest 1 right	0	min via lt mask	2	17	2	17	0	5
+SP	propagate lowest 1 right	0	max via lt mask	2	17	2	17	0	5
+SP	propagate lowest 1 right	0	add via xor/and	2	15	2	15	0	5
+SP	propagate lowest 1 right	0	add via or/and	2	13	2	13	0	5
+SP	propagate lowest 1 right	0	sub via and/not	2	17	2	17	0	5
+SP	propagate lowest 1 right	0	xor via or-and	2	13	2	13	0	5
+SP	propagate lowest 1 right	0	and via add-or	2	13	2	13	0	5
+SP	propagate lowest 1 right	0	negate via not+1	2	11	2	11	0	5
+SP	propagate lowest 1 right	0	not via sub	2	9	2	9	0	4
+SP	propagate lowest 1 right	0	or via add	2	13	2	13	0	5
+SP	propagate lowest 1 right	0	or via de Morgan	2	15	2	15	0	5
+SP	propagate lowest 1 right	0	bit select	2	13	2	13	0	6
+SP	propagate lowest 1 right	0	majority	2	17	2	17	0	6
+SP	propagate lowest 1 right	0	swap-xor leftover	2	11	2	11	0	5
+SP	propagate lowest 1 right	0	3-way add	2	11	2	11	0	6
+SP	set lowest 0	0	isolate lowest 1	2	11	2	11	0	5
+SP	set lowest 0	0	clear lowest 1	2	11	2	11	0	5
+SP	set lowest 0	0	mask trailing 0s	2	13	2	13	0	5
+SP	set lowest 0	0	mask through lowest 1	2	11	2	11	0	5
+SP	set lowest 0	0	propagate lowest 1 right	2	11	2	11	0	5
+SP	set lowest 0	0	set lowest 0	2	11	2	11	0	5
+SP	set lowest 0	0	isolate lowest 0	2	13	2	13	0	5
+SP	set lowest 0	0	clear trailing 1s	2	11	2	11	0	5
+SP	set lowest 0	0	floor average	2	15	2	15	0	6
+SP	set lowest 0	0	ceiling average	2	15	2	15	0	6
+SP	set lowest 0	0	min via lt mask	2	17	2	17	0	6
+SP	set lowest 0	0	max via lt mask	2	17	2	17	0	6
+SP	set lowest 0	0	add via xor/and	2	15	2	15	0	6
+SP	set lowest 0	0	add via or/and	2	13	2	13	0	6
+SP	set lowest 0	0	sub via and/not	2	17	2	17	0	6
+SP	set lowest 0	0	xor via or-and	2	13	2	13	0	6
+SP	set lowest 0	0	and via add-or	2	13	2	13	0	6
+SP	set lowest 0	0	negate via not+1	2	11	2	11	0	5
+SP	set lowest 0	0	not via sub	2	9	2	9	0	5
+SP	set lowest 0	0	or via add	2	13	2	13	0	6
+SP	set lowest 0	0	or via de Morgan	2	15	2	15	0	6
+SP	set lowest 0	0	bit select	2	13	2	13	0	7
+SP	set lowest 0	0	majority	2	17	2	17	0	7
+SP	set lowest 0	0	swap-xor leftover	2	11	2	11	0	6
+SP	set lowest 0	0	3-way add	2	11	2	11	0	7
+SP	isolate lowest 0	0	isolate lowest 1	2	13	2	13	0	5
+SP	isolate lowest 0	0	clear lowest 1	2	13	2	13	0	5
+SP	isolate lowest 0	0	mask trailing 0s	2	15	2	15	0	5
+SP	isolate lowest 0	0	mask through lowest 1	2	13	2	13	0	5
+SP	isolate lowest 0	0	propagate lowest 1 right	2	13	2	13	0	5
+SP	isolate lowest 0	0	set lowest 0	2	13	2	13	0	5
+SP	isolate lowest 0	0	isolate lowest 0	2	15	2	15	0	5
+SP	isolate lowest 0	0	clear trailing 1s	2	13	2	13	0	5
+SP	isolate lowest 0	0	floor average	2	17	2	17	0	6
+SP	isolate lowest 0	0	ceiling average	2	17	2	17	0	6
+SP	isolate lowest 0	0	min via lt mask	2	19	2	19	0	6
+SP	isolate lowest 0	0	max via lt mask	2	19	2	19	0	6
+SP	isolate lowest 0	0	add via xor/and	2	17	2	17	0	6
+SP	isolate lowest 0	0	add via or/and	2	15	2	15	0	6
+SP	isolate lowest 0	0	sub via and/not	2	19	2	19	0	6
+SP	isolate lowest 0	0	xor via or-and	2	15	2	15	0	6
+SP	isolate lowest 0	0	and via add-or	2	15	2	15	0	6
+SP	isolate lowest 0	0	negate via not+1	2	13	2	13	0	5
+SP	isolate lowest 0	0	not via sub	2	11	2	11	0	5
+SP	isolate lowest 0	0	or via add	2	15	2	15	0	6
+SP	isolate lowest 0	0	or via de Morgan	2	17	2	17	0	6
+SP	isolate lowest 0	0	bit select	2	15	2	15	0	7
+SP	isolate lowest 0	0	majority	2	19	2	19	0	7
+SP	isolate lowest 0	0	swap-xor leftover	2	13	2	13	0	6
+SP	isolate lowest 0	0	3-way add	2	13	2	13	0	7
+SP	clear trailing 1s	0	isolate lowest 1	2	11	2	11	0	5
+SP	clear trailing 1s	0	clear lowest 1	2	11	2	11	0	5
+SP	clear trailing 1s	0	mask trailing 0s	2	13	2	13	0	5
+SP	clear trailing 1s	0	mask through lowest 1	2	11	2	11	0	5
+SP	clear trailing 1s	0	propagate lowest 1 right	2	11	2	11	0	5
+SP	clear trailing 1s	0	set lowest 0	2	11	2	11	0	5
+SP	clear trailing 1s	0	isolate lowest 0	2	13	2	13	0	5
+SP	clear trailing 1s	0	clear trailing 1s	2	11	2	11	0	5
+SP	clear trailing 1s	0	floor average	2	15	2	15	0	6
+SP	clear trailing 1s	0	ceiling average	2	15	2	15	0	6
+SP	clear trailing 1s	0	min via lt mask	2	17	2	17	0	6
+SP	clear trailing 1s	0	max via lt mask	2	17	2	17	0	6
+SP	clear trailing 1s	0	add via xor/and	2	15	2	15	0	6
+SP	clear trailing 1s	0	add via or/and	2	13	2	13	0	6
+SP	clear trailing 1s	0	sub via and/not	2	17	2	17	0	6
+SP	clear trailing 1s	0	xor via or-and	2	13	2	13	0	6
+SP	clear trailing 1s	0	and via add-or	2	13	2	13	0	6
+SP	clear trailing 1s	0	negate via not+1	2	11	2	11	0	5
+SP	clear trailing 1s	0	not via sub	2	9	2	9	0	5
+SP	clear trailing 1s	0	or via add	2	13	2	13	0	6
+SP	clear trailing 1s	0	or via de Morgan	2	15	2	15	0	6
+SP	clear trailing 1s	0	bit select	2	13	2	13	0	7
+SP	clear trailing 1s	0	majority	2	17	2	17	0	7
+SP	clear trailing 1s	0	swap-xor leftover	2	11	2	11	0	6
+SP	clear trailing 1s	0	3-way add	2	11	2	11	0	7
+SP	floor average	0	isolate lowest 1	2	16	2	16	0	4
+SP	floor average	0	clear lowest 1	2	16	2	16	0	4
+SP	floor average	0	mask trailing 0s	2	18	2	18	0	4
+SP	floor average	0	mask through lowest 1	2	16	2	16	0	4
+SP	floor average	0	propagate lowest 1 right	2	16	2	16	0	4
+SP	floor average	0	set lowest 0	2	16	2	16	0	5
+SP	floor average	0	isolate lowest 0	2	18	2	18	0	5
+SP	floor average	0	clear trailing 1s	2	16	2	16	0	5
+SP	floor average	0	floor average	2	20	2	20	0	5
+SP	floor average	0	ceiling average	2	20	2	20	0	5
+SP	floor average	0	min via lt mask	2	22	2	22	0	5
+SP	floor average	0	max via lt mask	2	22	2	22	0	5
+SP	floor average	0	add via xor/and	2	20	2	20	0	5
+SP	floor average	0	add via or/and	2	18	2	18	0	5
+SP	floor average	0	sub via and/not	2	22	2	22	0	5
+SP	floor average	0	xor via or-and	2	18	2	18	0	5
+SP	floor average	0	and via add-or	2	18	2	18	0	5
+SP	floor average	0	negate via not+1	2	16	2	16	0	5
+SP	floor average	0	not via sub	2	14	2	14	0	4
+SP	floor average	0	or via add	2	18	2	18	0	5
+SP	floor average	0	or via de Morgan	2	20	2	20	0	5
+SP	floor average	0	bit select	2	18	2	18	0	6
+SP	floor average	0	majority	2	22	2	22	0	6
+SP	floor average	0	swap-xor leftover	2	16	2	16	0	5
+SP	floor average	0	3-way add	2	16	2	16	0	6
+SP	floor average	1	isolate lowest 1	2	16	2	16	0	4
+SP	floor average	1	clear lowest 1	2	16	2	16	0	4
+SP	floor average	1	mask trailing 0s	2	18	2	18	0	4
+SP	floor average	1	mask through lowest 1	2	16	2	16	0	4
+SP	floor average	1	propagate lowest 1 right	2	16	2	16	0	4
+SP	floor average	1	set lowest 0	2	16	2	16	0	5
+SP	floor average	1	isolate lowest 0	2	18	2	18	0	5
+SP	floor average	1	clear trailing 1s	2	16	2	16	0	5
+SP	floor average	1	floor average	2	20	2	20	0	5
+SP	floor average	1	ceiling average	2	20	2	20	0	5
+SP	floor average	1	min via lt mask	2	22	2	22	0	5
+SP	floor average	1	max via lt mask	2	22	2	22	0	5
+SP	floor average	1	add via xor/and	2	20	2	20	0	5
+SP	floor average	1	add via or/and	2	18	2	18	0	5
+SP	floor average	1	sub via and/not	2	22	2	22	0	5
+SP	floor average	1	xor via or-and	2	18	2	18	0	5
+SP	floor average	1	and via add-or	2	18	2	18	0	5
+SP	floor average	1	negate via not+1	2	16	2	16	0	5
+SP	floor average	1	not via sub	2	14	2	14	0	4
+SP	floor average	1	or via add	2	18	2	18	0	5
+SP	floor average	1	or via de Morgan	2	20	2	20	0	5
+SP	floor average	1	bit select	2	18	2	18	0	6
+SP	floor average	1	majority	2	22	2	22	0	6
+SP	floor average	1	swap-xor leftover	2	16	2	16	0	5
+SP	floor average	1	3-way add	2	16	2	16	0	6
+SP	ceiling average	0	isolate lowest 1	2	16	2	16	0	4
+SP	ceiling average	0	clear lowest 1	2	16	2	16	0	4
+SP	ceiling average	0	mask trailing 0s	2	18	2	18	0	4
+SP	ceiling average	0	mask through lowest 1	2	16	2	16	0	4
+SP	ceiling average	0	propagate lowest 1 right	2	16	2	16	0	4
+SP	ceiling average	0	set lowest 0	2	16	2	16	0	5
+SP	ceiling average	0	isolate lowest 0	2	18	2	18	0	5
+SP	ceiling average	0	clear trailing 1s	2	16	2	16	0	5
+SP	ceiling average	0	floor average	2	20	2	20	0	5
+SP	ceiling average	0	ceiling average	2	20	2	20	0	5
+SP	ceiling average	0	min via lt mask	2	22	2	22	0	5
+SP	ceiling average	0	max via lt mask	2	22	2	22	0	5
+SP	ceiling average	0	add via xor/and	2	20	2	20	0	5
+SP	ceiling average	0	add via or/and	2	18	2	18	0	5
+SP	ceiling average	0	sub via and/not	2	22	2	22	0	5
+SP	ceiling average	0	xor via or-and	2	18	2	18	0	5
+SP	ceiling average	0	and via add-or	2	18	2	18	0	5
+SP	ceiling average	0	negate via not+1	2	16	2	16	0	5
+SP	ceiling average	0	not via sub	2	14	2	14	0	4
+SP	ceiling average	0	or via add	2	18	2	18	0	5
+SP	ceiling average	0	or via de Morgan	2	20	2	20	0	5
+SP	ceiling average	0	bit select	2	18	2	18	0	6
+SP	ceiling average	0	majority	2	22	2	22	0	6
+SP	ceiling average	0	swap-xor leftover	2	16	2	16	0	5
+SP	ceiling average	0	3-way add	2	16	2	16	0	6
+SP	ceiling average	1	isolate lowest 1	2	16	2	16	0	4
+SP	ceiling average	1	clear lowest 1	2	16	2	16	0	4
+SP	ceiling average	1	mask trailing 0s	2	18	2	18	0	4
+SP	ceiling average	1	mask through lowest 1	2	16	2	16	0	4
+SP	ceiling average	1	propagate lowest 1 right	2	16	2	16	0	4
+SP	ceiling average	1	set lowest 0	2	16	2	16	0	5
+SP	ceiling average	1	isolate lowest 0	2	18	2	18	0	5
+SP	ceiling average	1	clear trailing 1s	2	16	2	16	0	5
+SP	ceiling average	1	floor average	2	20	2	20	0	5
+SP	ceiling average	1	ceiling average	2	20	2	20	0	5
+SP	ceiling average	1	min via lt mask	2	22	2	22	0	5
+SP	ceiling average	1	max via lt mask	2	22	2	22	0	5
+SP	ceiling average	1	add via xor/and	2	20	2	20	0	5
+SP	ceiling average	1	add via or/and	2	18	2	18	0	5
+SP	ceiling average	1	sub via and/not	2	22	2	22	0	5
+SP	ceiling average	1	xor via or-and	2	18	2	18	0	5
+SP	ceiling average	1	and via add-or	2	18	2	18	0	5
+SP	ceiling average	1	negate via not+1	2	16	2	16	0	5
+SP	ceiling average	1	not via sub	2	14	2	14	0	4
+SP	ceiling average	1	or via add	2	18	2	18	0	5
+SP	ceiling average	1	or via de Morgan	2	20	2	20	0	5
+SP	ceiling average	1	bit select	2	18	2	18	0	6
+SP	ceiling average	1	majority	2	22	2	22	0	6
+SP	ceiling average	1	swap-xor leftover	2	16	2	16	0	5
+SP	ceiling average	1	3-way add	2	16	2	16	0	6
+SP	min via lt mask	0	isolate lowest 1	2	18	2	18	0	4
+SP	min via lt mask	0	clear lowest 1	2	18	2	18	0	4
+SP	min via lt mask	0	mask trailing 0s	2	20	2	20	0	4
+SP	min via lt mask	0	mask through lowest 1	2	18	2	18	0	4
+SP	min via lt mask	0	propagate lowest 1 right	2	18	2	18	0	4
+SP	min via lt mask	0	set lowest 0	2	18	2	18	0	5
+SP	min via lt mask	0	isolate lowest 0	2	20	2	20	0	5
+SP	min via lt mask	0	clear trailing 1s	2	18	2	18	0	5
+SP	min via lt mask	0	floor average	2	22	2	22	0	5
+SP	min via lt mask	0	ceiling average	2	22	2	22	0	5
+SP	min via lt mask	0	min via lt mask	2	24	2	24	0	5
+SP	min via lt mask	0	max via lt mask	2	24	2	24	0	5
+SP	min via lt mask	0	add via xor/and	2	22	2	22	0	5
+SP	min via lt mask	0	add via or/and	2	20	2	20	0	5
+SP	min via lt mask	0	sub via and/not	2	24	2	24	0	5
+SP	min via lt mask	0	xor via or-and	2	20	2	20	0	5
+SP	min via lt mask	0	and via add-or	2	20	2	20	0	5
+SP	min via lt mask	0	negate via not+1	2	18	2	18	0	5
+SP	min via lt mask	0	not via sub	2	16	2	16	0	4
+SP	min via lt mask	0	or via add	2	20	2	20	0	5
+SP	min via lt mask	0	or via de Morgan	2	22	2	22	0	5
+SP	min via lt mask	0	bit select	2	20	2	20	0	6
+SP	min via lt mask	0	majority	2	24	2	24	0	6
+SP	min via lt mask	0	swap-xor leftover	2	18	2	18	0	5
+SP	min via lt mask	0	3-way add	2	18	2	18	0	6
+SP	min via lt mask	1	isolate lowest 1	2	18	2	18	0	4
+SP	min via lt mask	1	clear lowest 1	2	18	2	18	0	4
+SP	min via lt mask	1	mask trailing 0s	2	20	2	20	0	4
+SP	min via lt mask	1	mask through lowest 1	2	18	2	18	0	4
+SP	min via lt mask	1	propagate lowest 1 right	2	18	2	18	0	4
+SP	min via lt mask	1	set lowest 0	2	18	2	18	0	5
+SP	min via lt mask	1	isolate lowest 0	2	20	2	20	0	5
+SP	min via lt mask	1	clear trailing 1s	2	18	2	18	0	5
+SP	min via lt mask	1	floor average	2	22	2	22	0	5
+SP	min via lt mask	1	ceiling average	2	22	2	22	0	5
+SP	min via lt mask	1	min via lt mask	2	24	2	24	0	5
+SP	min via lt mask	1	max via lt mask	2	24	2	24	0	5
+SP	min via lt mask	1	add via xor/and	2	22	2	22	0	5
+SP	min via lt mask	1	add via or/and	2	20	2	20	0	5
+SP	min via lt mask	1	sub via and/not	2	24	2	24	0	5
+SP	min via lt mask	1	xor via or-and	2	20	2	20	0	5
+SP	min via lt mask	1	and via add-or	2	20	2	20	0	5
+SP	min via lt mask	1	negate via not+1	2	18	2	18	0	5
+SP	min via lt mask	1	not via sub	2	16	2	16	0	4
+SP	min via lt mask	1	or via add	2	20	2	20	0	5
+SP	min via lt mask	1	or via de Morgan	2	22	2	22	0	5
+SP	min via lt mask	1	bit select	2	20	2	20	0	6
+SP	min via lt mask	1	majority	2	24	2	24	0	6
+SP	min via lt mask	1	swap-xor leftover	2	18	2	18	0	5
+SP	min via lt mask	1	3-way add	2	18	2	18	0	6
+SP	max via lt mask	0	isolate lowest 1	2	18	2	18	0	4
+SP	max via lt mask	0	clear lowest 1	2	18	2	18	0	4
+SP	max via lt mask	0	mask trailing 0s	2	20	2	20	0	4
+SP	max via lt mask	0	mask through lowest 1	2	18	2	18	0	4
+SP	max via lt mask	0	propagate lowest 1 right	2	18	2	18	0	4
+SP	max via lt mask	0	set lowest 0	2	18	2	18	0	5
+SP	max via lt mask	0	isolate lowest 0	2	20	2	20	0	5
+SP	max via lt mask	0	clear trailing 1s	2	18	2	18	0	5
+SP	max via lt mask	0	floor average	2	22	2	22	0	5
+SP	max via lt mask	0	ceiling average	2	22	2	22	0	5
+SP	max via lt mask	0	min via lt mask	2	24	2	24	0	5
+SP	max via lt mask	0	max via lt mask	2	24	2	24	0	5
+SP	max via lt mask	0	add via xor/and	2	22	2	22	0	5
+SP	max via lt mask	0	add via or/and	2	20	2	20	0	5
+SP	max via lt mask	0	sub via and/not	2	24	2	24	0	5
+SP	max via lt mask	0	xor via or-and	2	20	2	20	0	5
+SP	max via lt mask	0	and via add-or	2	20	2	20	0	5
+SP	max via lt mask	0	negate via not+1	2	18	2	18	0	5
+SP	max via lt mask	0	not via sub	2	16	2	16	0	4
+SP	max via lt mask	0	or via add	2	20	2	20	0	5
+SP	max via lt mask	0	or via de Morgan	2	22	2	22	0	5
+SP	max via lt mask	0	bit select	2	20	2	20	0	6
+SP	max via lt mask	0	majority	2	24	2	24	0	6
+SP	max via lt mask	0	swap-xor leftover	2	18	2	18	0	5
+SP	max via lt mask	0	3-way add	2	18	2	18	0	6
+SP	max via lt mask	1	isolate lowest 1	2	18	2	18	0	4
+SP	max via lt mask	1	clear lowest 1	2	18	2	18	0	4
+SP	max via lt mask	1	mask trailing 0s	2	20	2	20	0	4
+SP	max via lt mask	1	mask through lowest 1	2	18	2	18	0	4
+SP	max via lt mask	1	propagate lowest 1 right	2	18	2	18	0	4
+SP	max via lt mask	1	set lowest 0	2	18	2	18	0	5
+SP	max via lt mask	1	isolate lowest 0	2	20	2	20	0	5
+SP	max via lt mask	1	clear trailing 1s	2	18	2	18	0	5
+SP	max via lt mask	1	floor average	2	22	2	22	0	5
+SP	max via lt mask	1	ceiling average	2	22	2	22	0	5
+SP	max via lt mask	1	min via lt mask	2	24	2	24	0	5
+SP	max via lt mask	1	max via lt mask	2	24	2	24	0	5
+SP	max via lt mask	1	add via xor/and	2	22	2	22	0	5
+SP	max via lt mask	1	add via or/and	2	20	2	20	0	5
+SP	max via lt mask	1	sub via and/not	2	24	2	24	0	5
+SP	max via lt mask	1	xor via or-and	2	20	2	20	0	5
+SP	max via lt mask	1	and via add-or	2	20	2	20	0	5
+SP	max via lt mask	1	negate via not+1	2	18	2	18	0	5
+SP	max via lt mask	1	not via sub	2	16	2	16	0	4
+SP	max via lt mask	1	or via add	2	20	2	20	0	5
+SP	max via lt mask	1	or via de Morgan	2	22	2	22	0	5
+SP	max via lt mask	1	bit select	2	20	2	20	0	6
+SP	max via lt mask	1	majority	2	24	2	24	0	6
+SP	max via lt mask	1	swap-xor leftover	2	18	2	18	0	5
+SP	max via lt mask	1	3-way add	2	18	2	18	0	6
+SP	add via xor/and	0	isolate lowest 1	2	16	2	16	0	4
+SP	add via xor/and	0	clear lowest 1	2	16	2	16	0	4
+SP	add via xor/and	0	mask trailing 0s	2	18	2	18	0	4
+SP	add via xor/and	0	mask through lowest 1	2	16	2	16	0	4
+SP	add via xor/and	0	propagate lowest 1 right	2	16	2	16	0	4
+SP	add via xor/and	0	set lowest 0	2	16	2	16	0	5
+SP	add via xor/and	0	isolate lowest 0	2	18	2	18	0	5
+SP	add via xor/and	0	clear trailing 1s	2	16	2	16	0	5
+SP	add via xor/and	0	floor average	2	20	2	20	0	5
+SP	add via xor/and	0	ceiling average	2	20	2	20	0	5
+SP	add via xor/and	0	min via lt mask	2	22	2	22	0	5
+SP	add via xor/and	0	max via lt mask	2	22	2	22	0	5
+SP	add via xor/and	0	add via xor/and	2	20	2	20	0	5
+SP	add via xor/and	0	add via or/and	2	18	2	18	0	5
+SP	add via xor/and	0	sub via and/not	2	22	2	22	0	5
+SP	add via xor/and	0	xor via or-and	2	18	2	18	0	5
+SP	add via xor/and	0	and via add-or	2	18	2	18	0	5
+SP	add via xor/and	0	negate via not+1	2	16	2	16	0	5
+SP	add via xor/and	0	not via sub	2	14	2	14	0	4
+SP	add via xor/and	0	or via add	2	18	2	18	0	5
+SP	add via xor/and	0	or via de Morgan	2	20	2	20	0	5
+SP	add via xor/and	0	bit select	2	18	2	18	0	6
+SP	add via xor/and	0	majority	2	22	2	22	0	6
+SP	add via xor/and	0	swap-xor leftover	2	16	2	16	0	5
+SP	add via xor/and	0	3-way add	2	16	2	16	0	6
+SP	add via xor/and	1	isolate lowest 1	2	16	2	16	0	4
+SP	add via xor/and	1	clear lowest 1	2	16	2	16	0	4
+SP	add via xor/and	1	mask trailing 0s	2	18	2	18	0	4
+SP	add via xor/and	1	mask through lowest 1	2	16	2	16	0	4
+SP	add via xor/and	1	propagate lowest 1 right	2	16	2	16	0	4
+SP	add via xor/and	1	set lowest 0	2	16	2	16	0	5
+SP	add via xor/and	1	isolate lowest 0	2	18	2	18	0	5
+SP	add via xor/and	1	clear trailing 1s	2	16	2	16	0	5
+SP	add via xor/and	1	floor average	2	20	2	20	0	5
+SP	add via xor/and	1	ceiling average	2	20	2	20	0	5
+SP	add via xor/and	1	min via lt mask	2	22	2	22	0	5
+SP	add via xor/and	1	max via lt mask	2	22	2	22	0	5
+SP	add via xor/and	1	add via xor/and	2	20	2	20	0	5
+SP	add via xor/and	1	add via or/and	2	18	2	18	0	5
+SP	add via xor/and	1	sub via and/not	2	22	2	22	0	5
+SP	add via xor/and	1	xor via or-and	2	18	2	18	0	5
+SP	add via xor/and	1	and via add-or	2	18	2	18	0	5
+SP	add via xor/and	1	negate via not+1	2	16	2	16	0	5
+SP	add via xor/and	1	not via sub	2	14	2	14	0	4
+SP	add via xor/and	1	or via add	2	18	2	18	0	5
+SP	add via xor/and	1	or via de Morgan	2	20	2	20	0	5
+SP	add via xor/and	1	bit select	2	18	2	18	0	6
+SP	add via xor/and	1	majority	2	22	2	22	0	6
+SP	add via xor/and	1	swap-xor leftover	2	16	2	16	0	5
+SP	add via xor/and	1	3-way add	2	16	2	16	0	6
+SP	add via or/and	0	isolate lowest 1	2	14	2	14	0	4
+SP	add via or/and	0	clear lowest 1	2	14	2	14	0	4
+SP	add via or/and	0	mask trailing 0s	2	16	2	16	0	4
+SP	add via or/and	0	mask through lowest 1	2	14	2	14	0	4
+SP	add via or/and	0	propagate lowest 1 right	2	14	2	14	0	4
+SP	add via or/and	0	set lowest 0	2	14	2	14	0	5
+SP	add via or/and	0	isolate lowest 0	2	16	2	16	0	5
+SP	add via or/and	0	clear trailing 1s	2	14	2	14	0	5
+SP	add via or/and	0	floor average	2	18	2	18	0	5
+SP	add via or/and	0	ceiling average	2	18	2	18	0	5
+SP	add via or/and	0	min via lt mask	2	20	2	20	0	5
+SP	add via or/and	0	max via lt mask	2	20	2	20	0	5
+SP	add via or/and	0	add via xor/and	2	18	2	18	0	5
+SP	add via or/and	0	add via or/and	2	16	2	16	0	5
+SP	add via or/and	0	sub via and/not	2	20	2	20	0	5
+SP	add via or/and	0	xor via or-and	2	16	2	16	0	5
+SP	add via or/and	0	and via add-or	2	16	2	16	0	5
+SP	add via or/and	0	negate via not+1	2	14	2	14	0	5
+SP	add via or/and	0	not via sub	2	12	2	12	0	4
+SP	add via or/and	0	or via add	2	16	2	16	0	5
+SP	add via or/and	0	or via de Morgan	2	18	2	18	0	5
+SP	add via or/and	0	bit select	2	16	2	16	0	6
+SP	add via or/and	0	majority	2	20	2	20	0	6
+SP	add via or/and	0	swap-xor leftover	2	14	2	14	0	5
+SP	add via or/and	0	3-way add	2	14	2	14	0	6
+SP	add via or/and	1	isolate lowest 1	2	14	2	14	0	4
+SP	add via or/and	1	clear lowest 1	2	14	2	14	0	4
+SP	add via or/and	1	mask trailing 0s	2	16	2	16	0	4
+SP	add via or/and	1	mask through lowest 1	2	14	2	14	0	4
+SP	add via or/and	1	propagate lowest 1 right	2	14	2	14	0	4
+SP	add via or/and	1	set lowest 0	2	14	2	14	0	5
+SP	add via or/and	1	isolate lowest 0	2	16	2	16	0	5
+SP	add via or/and	1	clear trailing 1s	2	14	2	14	0	5
+SP	add via or/and	1	floor average	2	18	2	18	0	5
+SP	add via or/and	1	ceiling average	2	18	2	18	0	5
+SP	add via or/and	1	min via lt mask	2	20	2	20	0	5
+SP	add via or/and	1	max via lt mask	2	20	2	20	0	5
+SP	add via or/and	1	add via xor/and	2	18	2	18	0	5
+SP	add via or/and	1	add via or/and	2	16	2	16	0	5
+SP	add via or/and	1	sub via and/not	2	20	2	20	0	5
+SP	add via or/and	1	xor via or-and	2	16	2	16	0	5
+SP	add via or/and	1	and via add-or	2	16	2	16	0	5
+SP	add via or/and	1	negate via not+1	2	14	2	14	0	5
+SP	add via or/and	1	not via sub	2	12	2	12	0	4
+SP	add via or/and	1	or via add	2	16	2	16	0	5
+SP	add via or/and	1	or via de Morgan	2	18	2	18	0	5
+SP	add via or/and	1	bit select	2	16	2	16	0	6
+SP	add via or/and	1	majority	2	20	2	20	0	6
+SP	add via or/and	1	swap-xor leftover	2	14	2	14	0	5
+SP	add via or/and	1	3-way add	2	14	2	14	0	6
+SP	sub via and/not	0	isolate lowest 1	2	18	2	18	0	4
+SP	sub via and/not	0	clear lowest 1	2	18	2	18	0	4
+SP	sub via and/not	0	mask trailing 0s	2	20	2	20	0	4
+SP	sub via and/not	0	mask through lowest 1	2	18	2	18	0	4
+SP	sub via and/not	0	propagate lowest 1 right	2	18	2	18	0	4
+SP	sub via and/not	0	set lowest 0	2	18	2	18	0	5
+SP	sub via and/not	0	isolate lowest 0	2	20	2	20	0	5
+SP	sub via and/not	0	clear trailing 1s	2	18	2	18	0	5
+SP	sub via and/not	0	floor average	2	22	2	22	0	5
+SP	sub via and/not	0	ceiling average	2	22	2	22	0	5
+SP	sub via and/not	0	min via lt mask	2	24	2	24	0	5
+SP	sub via and/not	0	max via lt mask	2	24	2	24	0	5
+SP	sub via and/not	0	add via xor/and	2	22	2	22	0	5
+SP	sub via and/not	0	add via or/and	2	20	2	20	0	5
+SP	sub via and/not	0	sub via and/not	2	24	2	24	0	5
+SP	sub via and/not	0	xor via or-and	2	20	2	20	0	5
+SP	sub via and/not	0	and via add-or	2	20	2	20	0	5
+SP	sub via and/not	0	negate via not+1	2	18	2	18	0	5
+SP	sub via and/not	0	not via sub	2	16	2	16	0	4
+SP	sub via and/not	0	or via add	2	20	2	20	0	5
+SP	sub via and/not	0	or via de Morgan	2	22	2	22	0	5
+SP	sub via and/not	0	bit select	2	20	2	20	0	6
+SP	sub via and/not	0	majority	2	24	2	24	0	6
+SP	sub via and/not	0	swap-xor leftover	2	18	2	18	0	5
+SP	sub via and/not	0	3-way add	2	18	2	18	0	6
+SP	sub via and/not	1	isolate lowest 1	2	18	2	18	0	4
+SP	sub via and/not	1	clear lowest 1	2	18	2	18	0	4
+SP	sub via and/not	1	mask trailing 0s	2	20	2	20	0	4
+SP	sub via and/not	1	mask through lowest 1	2	18	2	18	0	4
+SP	sub via and/not	1	propagate lowest 1 right	2	18	2	18	0	4
+SP	sub via and/not	1	set lowest 0	2	18	2	18	0	5
+SP	sub via and/not	1	isolate lowest 0	2	20	2	20	0	5
+SP	sub via and/not	1	clear trailing 1s	2	18	2	18	0	5
+SP	sub via and/not	1	floor average	2	22	2	22	0	5
+SP	sub via and/not	1	ceiling average	2	22	2	22	0	5
+SP	sub via and/not	1	min via lt mask	2	24	2	24	0	5
+SP	sub via and/not	1	max via lt mask	2	24	2	24	0	5
+SP	sub via and/not	1	add via xor/and	2	22	2	22	0	5
+SP	sub via and/not	1	add via or/and	2	20	2	20	0	5
+SP	sub via and/not	1	sub via and/not	2	24	2	24	0	5
+SP	sub via and/not	1	xor via or-and	2	20	2	20	0	5
+SP	sub via and/not	1	and via add-or	2	20	2	20	0	5
+SP	sub via and/not	1	negate via not+1	2	18	2	18	0	5
+SP	sub via and/not	1	not via sub	2	16	2	16	0	4
+SP	sub via and/not	1	or via add	2	20	2	20	0	5
+SP	sub via and/not	1	or via de Morgan	2	22	2	22	0	5
+SP	sub via and/not	1	bit select	2	20	2	20	0	6
+SP	sub via and/not	1	majority	2	24	2	24	0	6
+SP	sub via and/not	1	swap-xor leftover	2	18	2	18	0	5
+SP	sub via and/not	1	3-way add	2	18	2	18	0	6
+SP	xor via or-and	0	isolate lowest 1	2	14	2	14	0	4
+SP	xor via or-and	0	clear lowest 1	2	14	2	14	0	4
+SP	xor via or-and	0	mask trailing 0s	2	16	2	16	0	4
+SP	xor via or-and	0	mask through lowest 1	2	14	2	14	0	4
+SP	xor via or-and	0	propagate lowest 1 right	2	14	2	14	0	4
+SP	xor via or-and	0	set lowest 0	2	14	2	14	0	5
+SP	xor via or-and	0	isolate lowest 0	2	16	2	16	0	5
+SP	xor via or-and	0	clear trailing 1s	2	14	2	14	0	5
+SP	xor via or-and	0	floor average	2	18	2	18	0	5
+SP	xor via or-and	0	ceiling average	2	18	2	18	0	5
+SP	xor via or-and	0	min via lt mask	2	20	2	20	0	5
+SP	xor via or-and	0	max via lt mask	2	20	2	20	0	5
+SP	xor via or-and	0	add via xor/and	2	18	2	18	0	5
+SP	xor via or-and	0	add via or/and	2	16	2	16	0	5
+SP	xor via or-and	0	sub via and/not	2	20	2	20	0	5
+SP	xor via or-and	0	xor via or-and	2	16	2	16	0	5
+SP	xor via or-and	0	and via add-or	2	16	2	16	0	5
+SP	xor via or-and	0	negate via not+1	2	14	2	14	0	5
+SP	xor via or-and	0	not via sub	2	12	2	12	0	4
+SP	xor via or-and	0	or via add	2	16	2	16	0	5
+SP	xor via or-and	0	or via de Morgan	2	18	2	18	0	5
+SP	xor via or-and	0	bit select	2	16	2	16	0	6
+SP	xor via or-and	0	majority	2	20	2	20	0	6
+SP	xor via or-and	0	swap-xor leftover	2	14	2	14	0	5
+SP	xor via or-and	0	3-way add	2	14	2	14	0	6
+SP	xor via or-and	1	isolate lowest 1	2	14	2	14	0	4
+SP	xor via or-and	1	clear lowest 1	2	14	2	14	0	4
+SP	xor via or-and	1	mask trailing 0s	2	16	2	16	0	4
+SP	xor via or-and	1	mask through lowest 1	2	14	2	14	0	4
+SP	xor via or-and	1	propagate lowest 1 right	2	14	2	14	0	4
+SP	xor via or-and	1	set lowest 0	2	14	2	14	0	5
+SP	xor via or-and	1	isolate lowest 0	2	16	2	16	0	5
+SP	xor via or-and	1	clear trailing 1s	2	14	2	14	0	5
+SP	xor via or-and	1	floor average	2	18	2	18	0	5
+SP	xor via or-and	1	ceiling average	2	18	2	18	0	5
+SP	xor via or-and	1	min via lt mask	2	20	2	20	0	5
+SP	xor via or-and	1	max via lt mask	2	20	2	20	0	5
+SP	xor via or-and	1	add via xor/and	2	18	2	18	0	5
+SP	xor via or-and	1	add via or/and	2	16	2	16	0	5
+SP	xor via or-and	1	sub via and/not	2	20	2	20	0	5
+SP	xor via or-and	1	xor via or-and	2	16	2	16	0	5
+SP	xor via or-and	1	and via add-or	2	16	2	16	0	5
+SP	xor via or-and	1	negate via not+1	2	14	2	14	0	5
+SP	xor via or-and	1	not via sub	2	12	2	12	0	4
+SP	xor via or-and	1	or via add	2	16	2	16	0	5
+SP	xor via or-and	1	or via de Morgan	2	18	2	18	0	5
+SP	xor via or-and	1	bit select	2	16	2	16	0	6
+SP	xor via or-and	1	majority	2	20	2	20	0	6
+SP	xor via or-and	1	swap-xor leftover	2	14	2	14	0	5
+SP	xor via or-and	1	3-way add	2	14	2	14	0	6
+SP	and via add-or	0	isolate lowest 1	2	14	2	14	0	4
+SP	and via add-or	0	clear lowest 1	2	14	2	14	0	4
+SP	and via add-or	0	mask trailing 0s	2	16	2	16	0	4
+SP	and via add-or	0	mask through lowest 1	2	14	2	14	0	4
+SP	and via add-or	0	propagate lowest 1 right	2	14	2	14	0	4
+SP	and via add-or	0	set lowest 0	2	14	2	14	0	5
+SP	and via add-or	0	isolate lowest 0	2	16	2	16	0	5
+SP	and via add-or	0	clear trailing 1s	2	14	2	14	0	5
+SP	and via add-or	0	floor average	2	18	2	18	0	5
+SP	and via add-or	0	ceiling average	2	18	2	18	0	5
+SP	and via add-or	0	min via lt mask	2	20	2	20	0	5
+SP	and via add-or	0	max via lt mask	2	20	2	20	0	5
+SP	and via add-or	0	add via xor/and	2	18	2	18	0	5
+SP	and via add-or	0	add via or/and	2	16	2	16	0	5
+SP	and via add-or	0	sub via and/not	2	20	2	20	0	5
+SP	and via add-or	0	xor via or-and	2	16	2	16	0	5
+SP	and via add-or	0	and via add-or	2	16	2	16	0	5
+SP	and via add-or	0	negate via not+1	2	14	2	14	0	5
+SP	and via add-or	0	not via sub	2	12	2	12	0	4
+SP	and via add-or	0	or via add	2	16	2	16	0	5
+SP	and via add-or	0	or via de Morgan	2	18	2	18	0	5
+SP	and via add-or	0	bit select	2	16	2	16	0	6
+SP	and via add-or	0	majority	2	20	2	20	0	6
+SP	and via add-or	0	swap-xor leftover	2	14	2	14	0	5
+SP	and via add-or	0	3-way add	2	14	2	14	0	6
+SP	and via add-or	1	isolate lowest 1	2	14	2	14	0	4
+SP	and via add-or	1	clear lowest 1	2	14	2	14	0	4
+SP	and via add-or	1	mask trailing 0s	2	16	2	16	0	4
+SP	and via add-or	1	mask through lowest 1	2	14	2	14	0	4
+SP	and via add-or	1	propagate lowest 1 right	2	14	2	14	0	4
+SP	and via add-or	1	set lowest 0	2	14	2	14	0	5
+SP	and via add-or	1	isolate lowest 0	2	16	2	16	0	5
+SP	and via add-or	1	clear trailing 1s	2	14	2	14	0	5
+SP	and via add-or	1	floor average	2	18	2	18	0	5
+SP	and via add-or	1	ceiling average	2	18	2	18	0	5
+SP	and via add-or	1	min via lt mask	2	20	2	20	0	5
+SP	and via add-or	1	max via lt mask	2	20	2	20	0	5
+SP	and via add-or	1	add via xor/and	2	18	2	18	0	5
+SP	and via add-or	1	add via or/and	2	16	2	16	0	5
+SP	and via add-or	1	sub via and/not	2	20	2	20	0	5
+SP	and via add-or	1	xor via or-and	2	16	2	16	0	5
+SP	and via add-or	1	and via add-or	2	16	2	16	0	5
+SP	and via add-or	1	negate via not+1	2	14	2	14	0	5
+SP	and via add-or	1	not via sub	2	12	2	12	0	4
+SP	and via add-or	1	or via add	2	16	2	16	0	5
+SP	and via add-or	1	or via de Morgan	2	18	2	18	0	5
+SP	and via add-or	1	bit select	2	16	2	16	0	6
+SP	and via add-or	1	majority	2	20	2	20	0	6
+SP	and via add-or	1	swap-xor leftover	2	14	2	14	0	5
+SP	and via add-or	1	3-way add	2	14	2	14	0	6
+SP	negate via not+1	0	isolate lowest 1	2	11	1	9	1	6
+INST	negate via not+1	0	isolate lowest 1	true	(1, 0, 0, 0, 0)	None	10 ms
+SP	negate via not+1	0	clear lowest 1	2	11	1	9	1	6
+INST	negate via not+1	0	clear lowest 1	true	(1, 0, 0, 0, 0)	None	4 ms
+SP	negate via not+1	0	mask trailing 0s	2	13	1	11	1	6
+INST	negate via not+1	0	mask trailing 0s	true	(1, 0, 0, 0, 0)	None	8 ms
+SP	negate via not+1	0	mask through lowest 1	2	11	1	9	1	6
+INST	negate via not+1	0	mask through lowest 1	true	(1, 0, 0, 0, 0)	None	5 ms
+SP	negate via not+1	0	propagate lowest 1 right	2	11	1	9	1	6
+INST	negate via not+1	0	propagate lowest 1 right	true	(1, 0, 0, 0, 0)	None	4 ms
+SP	negate via not+1	0	set lowest 0	2	11	1	9	1	6
+INST	negate via not+1	0	set lowest 0	true	(1, 0, 0, 0, 0)	None	5 ms
+SP	negate via not+1	0	isolate lowest 0	2	13	1	11	1	6
+INST	negate via not+1	0	isolate lowest 0	true	(1, 0, 0, 0, 0)	None	4 ms
+SP	negate via not+1	0	clear trailing 1s	2	11	1	9	1	6
+INST	negate via not+1	0	clear trailing 1s	true	(1, 0, 0, 0, 0)	None	6 ms
+SP	negate via not+1	0	floor average	2	15	1	13	1	7
+INST	negate via not+1	0	floor average	true	(1, 0, 0, 0, 0)	None	7 ms
+SP	negate via not+1	0	ceiling average	2	15	1	13	1	7
+INST	negate via not+1	0	ceiling average	true	(1, 0, 0, 0, 0)	None	10 ms
+SP	negate via not+1	0	min via lt mask	2	17	1	15	1	7
+INST	negate via not+1	0	min via lt mask	true	(1, 0, 0, 0, 0)	None	6 ms
+SP	negate via not+1	0	max via lt mask	2	17	1	15	1	7
+INST	negate via not+1	0	max via lt mask	true	(1, 0, 0, 0, 0)	None	7 ms
+SP	negate via not+1	0	add via xor/and	2	15	1	13	1	7
+INST	negate via not+1	0	add via xor/and	true	(1, 0, 0, 0, 0)	None	6 ms
+SP	negate via not+1	0	add via or/and	2	13	1	11	1	7
+INST	negate via not+1	0	add via or/and	true	(1, 0, 0, 0, 0)	None	7 ms
+SP	negate via not+1	0	sub via and/not	2	17	1	15	1	7
+INST	negate via not+1	0	sub via and/not	true	(1, 0, 0, 0, 0)	None	5 ms
+SP	negate via not+1	0	xor via or-and	2	13	1	11	1	7
+INST	negate via not+1	0	xor via or-and	true	(1, 0, 0, 0, 0)	None	7 ms
+SP	negate via not+1	0	and via add-or	2	13	1	11	1	7
+INST	negate via not+1	0	and via add-or	true	(1, 0, 0, 0, 0)	None	7 ms
+SP	negate via not+1	0	negate via not+1	2	11	1	9	1	6
+INST	negate via not+1	0	negate via not+1	true	(1, 0, 0, 0, 0)	None	6 ms
+SP	negate via not+1	0	not via sub	2	9	1	7	1	6
+INST	negate via not+1	0	not via sub	true	(1, 0, 0, 0, 0)	None	6 ms
+SP	negate via not+1	0	or via add	2	13	1	11	1	7
+INST	negate via not+1	0	or via add	true	(1, 0, 0, 0, 0)	None	7 ms
+SP	negate via not+1	0	or via de Morgan	2	15	1	13	1	7
+INST	negate via not+1	0	or via de Morgan	true	(1, 0, 0, 0, 0)	None	5 ms
+SP	negate via not+1	0	bit select	2	13	1	11	1	8
+INST	negate via not+1	0	bit select	true	(1, 0, 0, 0, 0)	None	7 ms
+SP	negate via not+1	0	majority	2	17	1	15	1	8
+INST	negate via not+1	0	majority	true	(1, 0, 0, 0, 0)	None	7 ms
+SP	negate via not+1	0	swap-xor leftover	2	11	1	9	1	7
+INST	negate via not+1	0	swap-xor leftover	true	(1, 0, 0, 0, 0)	None	6 ms
+SP	negate via not+1	0	3-way add	2	11	1	9	1	8
+INST	negate via not+1	0	3-way add	true	(1, 0, 0, 0, 0)	None	5 ms
+SP	not via sub	0	isolate lowest 1	2	9	1	7	1	5
+INST	not via sub	0	isolate lowest 1	true	(1, 0, 0, 0, 0)	None	7 ms
+SP	not via sub	0	clear lowest 1	2	9	1	7	1	5
+INST	not via sub	0	clear lowest 1	true	(1, 0, 0, 0, 0)	None	6 ms
+SP	not via sub	0	mask trailing 0s	2	11	1	9	1	5
+INST	not via sub	0	mask trailing 0s	true	(1, 0, 0, 0, 0)	None	8 ms
+SP	not via sub	0	mask through lowest 1	2	9	1	7	1	5
+INST	not via sub	0	mask through lowest 1	true	(1, 0, 0, 0, 0)	None	6 ms
+SP	not via sub	0	propagate lowest 1 right	2	9	1	7	1	5
+INST	not via sub	0	propagate lowest 1 right	true	(1, 0, 0, 0, 0)	None	7 ms
+SP	not via sub	0	set lowest 0	2	9	1	7	1	6
+INST	not via sub	0	set lowest 0	true	(1, 0, 0, 0, 0)	None	6 ms
+SP	not via sub	0	isolate lowest 0	2	11	1	9	1	6
+INST	not via sub	0	isolate lowest 0	true	(1, 0, 0, 0, 0)	None	7 ms
+SP	not via sub	0	clear trailing 1s	2	9	1	7	1	6
+INST	not via sub	0	clear trailing 1s	true	(1, 0, 0, 0, 0)	None	7 ms
+SP	not via sub	0	floor average	2	13	1	11	1	6
+INST	not via sub	0	floor average	true	(1, 0, 0, 0, 0)	None	5 ms
+SP	not via sub	0	ceiling average	2	13	1	11	1	6
+INST	not via sub	0	ceiling average	true	(1, 0, 0, 0, 0)	None	5 ms
+SP	not via sub	0	min via lt mask	2	15	1	13	1	6
+INST	not via sub	0	min via lt mask	true	(1, 0, 0, 0, 0)	None	5 ms
+SP	not via sub	0	max via lt mask	2	15	1	13	1	6
+INST	not via sub	0	max via lt mask	true	(1, 0, 0, 0, 0)	None	7 ms
+SP	not via sub	0	add via xor/and	2	13	1	11	1	6
+INST	not via sub	0	add via xor/and	true	(1, 0, 0, 0, 0)	None	5 ms
+SP	not via sub	0	add via or/and	2	11	1	9	1	6
+INST	not via sub	0	add via or/and	true	(1, 0, 0, 0, 0)	None	9 ms
+SP	not via sub	0	sub via and/not	2	15	1	13	1	6
+INST	not via sub	0	sub via and/not	true	(1, 0, 0, 0, 0)	None	7 ms
+SP	not via sub	0	xor via or-and	2	11	1	9	1	6
+INST	not via sub	0	xor via or-and	true	(1, 0, 0, 0, 0)	None	6 ms
+SP	not via sub	0	and via add-or	2	11	1	9	1	6
+INST	not via sub	0	and via add-or	true	(1, 0, 0, 0, 0)	None	4 ms
+SP	not via sub	0	negate via not+1	2	9	1	7	1	6
+INST	not via sub	0	negate via not+1	true	(1, 0, 0, 0, 0)	None	4 ms
+SP	not via sub	0	not via sub	2	7	1	5	1	5
+INST	not via sub	0	not via sub	true	(1, 0, 0, 0, 0)	None	4 ms
+SP	not via sub	0	or via add	2	11	1	9	1	6
+INST	not via sub	0	or via add	true	(1, 0, 0, 0, 0)	None	5 ms
+SP	not via sub	0	or via de Morgan	2	13	1	11	1	6
+INST	not via sub	0	or via de Morgan	true	(1, 0, 0, 0, 0)	None	7 ms
+SP	not via sub	0	bit select	2	11	1	9	1	7
+INST	not via sub	0	bit select	true	(1, 0, 0, 0, 0)	None	6 ms
+SP	not via sub	0	majority	2	15	1	13	1	7
+INST	not via sub	0	majority	true	(1, 0, 0, 0, 0)	None	9 ms
+SP	not via sub	0	swap-xor leftover	2	9	1	7	1	6
+INST	not via sub	0	swap-xor leftover	true	(1, 0, 0, 0, 0)	None	5 ms
+SP	not via sub	0	3-way add	2	9	1	7	1	7
+INST	not via sub	0	3-way add	true	(1, 0, 0, 0, 0)	None	7 ms
+SP	or via add	0	isolate lowest 1	2	14	2	14	0	4
+SP	or via add	0	clear lowest 1	2	14	2	14	0	4
+SP	or via add	0	mask trailing 0s	2	16	2	16	0	4
+SP	or via add	0	mask through lowest 1	2	14	2	14	0	4
+SP	or via add	0	propagate lowest 1 right	2	14	2	14	0	4
+SP	or via add	0	set lowest 0	2	14	2	14	0	5
+SP	or via add	0	isolate lowest 0	2	16	2	16	0	5
+SP	or via add	0	clear trailing 1s	2	14	2	14	0	5
+SP	or via add	0	floor average	2	18	2	18	0	5
+SP	or via add	0	ceiling average	2	18	2	18	0	5
+SP	or via add	0	min via lt mask	2	20	2	20	0	5
+SP	or via add	0	max via lt mask	2	20	2	20	0	5
+SP	or via add	0	add via xor/and	2	18	2	18	0	5
+SP	or via add	0	add via or/and	2	16	2	16	0	5
+SP	or via add	0	sub via and/not	2	20	2	20	0	5
+SP	or via add	0	xor via or-and	2	16	2	16	0	5
+SP	or via add	0	and via add-or	2	16	2	16	0	5
+SP	or via add	0	negate via not+1	2	14	2	14	0	5
+SP	or via add	0	not via sub	2	12	2	12	0	4
+SP	or via add	0	or via add	2	16	2	16	0	5
+SP	or via add	0	or via de Morgan	2	18	2	18	0	5
+SP	or via add	0	bit select	2	16	2	16	0	6
+SP	or via add	0	majority	2	20	2	20	0	6
+SP	or via add	0	swap-xor leftover	2	14	2	14	0	5
+SP	or via add	0	3-way add	2	14	2	14	0	6
+SP	or via add	1	isolate lowest 1	2	14	1	11	1	5
+INST	or via add	1	isolate lowest 1	true	(1, 0, 0, 0, 0)	None	7 ms
+SP	or via add	1	clear lowest 1	2	14	1	11	1	5
+INST	or via add	1	clear lowest 1	true	(1, 0, 0, 0, 0)	None	10 ms
+SP	or via add	1	mask trailing 0s	2	16	1	13	1	5
+INST	or via add	1	mask trailing 0s	true	(1, 0, 0, 0, 0)	None	6 ms
+SP	or via add	1	mask through lowest 1	2	14	1	11	1	5
+INST	or via add	1	mask through lowest 1	true	(1, 0, 0, 0, 0)	None	6 ms
+SP	or via add	1	propagate lowest 1 right	2	14	1	11	1	5
+INST	or via add	1	propagate lowest 1 right	true	(1, 0, 0, 0, 0)	None	8 ms
+SP	or via add	1	set lowest 0	2	14	1	11	1	6
+INST	or via add	1	set lowest 0	true	(1, 0, 0, 0, 0)	None	6 ms
+SP	or via add	1	isolate lowest 0	2	16	1	13	1	6
+INST	or via add	1	isolate lowest 0	true	(1, 0, 0, 0, 0)	None	6 ms
+SP	or via add	1	clear trailing 1s	2	14	1	11	1	6
+INST	or via add	1	clear trailing 1s	true	(1, 0, 0, 0, 0)	None	6 ms
+SP	or via add	1	floor average	2	18	1	15	1	6
+INST	or via add	1	floor average	true	(1, 0, 0, 0, 0)	None	6 ms
+SP	or via add	1	ceiling average	2	18	1	15	1	6
+INST	or via add	1	ceiling average	true	(1, 0, 0, 0, 0)	None	10 ms
+SP	or via add	1	min via lt mask	2	20	1	17	1	6
+INST	or via add	1	min via lt mask	true	(1, 0, 0, 0, 0)	None	8 ms
+SP	or via add	1	max via lt mask	2	20	1	17	1	6
+INST	or via add	1	max via lt mask	true	(1, 0, 0, 0, 0)	None	6 ms
+SP	or via add	1	add via xor/and	2	18	1	15	1	6
+INST	or via add	1	add via xor/and	true	(1, 0, 0, 0, 0)	None	7 ms
+SP	or via add	1	add via or/and	2	16	1	13	1	6
+INST	or via add	1	add via or/and	true	(1, 0, 0, 0, 0)	None	5 ms
+SP	or via add	1	sub via and/not	2	20	1	17	1	6
+INST	or via add	1	sub via and/not	true	(1, 0, 0, 0, 0)	None	8 ms
+SP	or via add	1	xor via or-and	2	16	1	13	1	6
+INST	or via add	1	xor via or-and	true	(1, 0, 0, 0, 0)	None	8 ms
+SP	or via add	1	and via add-or	2	16	1	13	1	6
+INST	or via add	1	and via add-or	true	(1, 0, 0, 0, 0)	None	9 ms
+SP	or via add	1	negate via not+1	2	14	1	11	1	6
+INST	or via add	1	negate via not+1	true	(1, 0, 0, 0, 0)	None	6 ms
+SP	or via add	1	not via sub	2	12	1	9	1	5
+INST	or via add	1	not via sub	true	(1, 0, 0, 0, 0)	None	6 ms
+SP	or via add	1	or via add	2	16	1	13	1	6
+INST	or via add	1	or via add	true	(1, 0, 0, 0, 0)	None	7 ms
+SP	or via add	1	or via de Morgan	2	18	1	15	1	6
+INST	or via add	1	or via de Morgan	true	(1, 0, 0, 0, 0)	None	6 ms
+SP	or via add	1	bit select	2	16	1	13	1	7
+INST	or via add	1	bit select	true	(1, 0, 0, 0, 0)	None	6 ms
+SP	or via add	1	majority	2	20	1	17	1	7
+INST	or via add	1	majority	true	(1, 0, 0, 0, 0)	None	6 ms
+SP	or via add	1	swap-xor leftover	2	14	1	11	1	6
+INST	or via add	1	swap-xor leftover	true	(1, 0, 0, 0, 0)	None	6 ms
+SP	or via add	1	3-way add	2	14	1	11	1	7
+INST	or via add	1	3-way add	true	(1, 0, 0, 0, 0)	None	8 ms
+SP	or via de Morgan	0	isolate lowest 1	2	16	1	13	1	5
+INST	or via de Morgan	0	isolate lowest 1	true	(1, 0, 0, 0, 0)	None	7 ms
+SP	or via de Morgan	0	clear lowest 1	2	16	1	13	1	5
+INST	or via de Morgan	0	clear lowest 1	true	(1, 0, 0, 0, 0)	None	5 ms
+SP	or via de Morgan	0	mask trailing 0s	2	18	1	15	1	5
+INST	or via de Morgan	0	mask trailing 0s	true	(1, 0, 0, 0, 0)	None	4 ms
+SP	or via de Morgan	0	mask through lowest 1	2	16	1	13	1	5
+INST	or via de Morgan	0	mask through lowest 1	true	(1, 0, 0, 0, 0)	None	6 ms
+SP	or via de Morgan	0	propagate lowest 1 right	2	16	1	13	1	5
+INST	or via de Morgan	0	propagate lowest 1 right	true	(1, 0, 0, 0, 0)	None	6 ms
+SP	or via de Morgan	0	set lowest 0	2	16	1	13	1	6
+INST	or via de Morgan	0	set lowest 0	true	(1, 0, 0, 0, 0)	None	6 ms
+SP	or via de Morgan	0	isolate lowest 0	2	18	1	15	1	6
+INST	or via de Morgan	0	isolate lowest 0	true	(1, 0, 0, 0, 0)	None	7 ms
+SP	or via de Morgan	0	clear trailing 1s	2	16	1	13	1	6
+INST	or via de Morgan	0	clear trailing 1s	true	(1, 0, 0, 0, 0)	None	5 ms
+SP	or via de Morgan	0	floor average	2	20	1	17	1	6
+INST	or via de Morgan	0	floor average	true	(1, 0, 0, 0, 0)	None	5 ms
+SP	or via de Morgan	0	ceiling average	2	20	1	17	1	6
+INST	or via de Morgan	0	ceiling average	true	(1, 0, 0, 0, 0)	None	6 ms
+SP	or via de Morgan	0	min via lt mask	2	22	1	19	1	6
+INST	or via de Morgan	0	min via lt mask	true	(1, 0, 0, 0, 0)	None	6 ms
+SP	or via de Morgan	0	max via lt mask	2	22	1	19	1	6
+INST	or via de Morgan	0	max via lt mask	true	(1, 0, 0, 0, 0)	None	7 ms
+SP	or via de Morgan	0	add via xor/and	2	20	1	17	1	6
+INST	or via de Morgan	0	add via xor/and	true	(1, 0, 0, 0, 0)	None	8 ms
+SP	or via de Morgan	0	add via or/and	2	18	1	15	1	6
+INST	or via de Morgan	0	add via or/and	true	(1, 0, 0, 0, 0)	None	7 ms
+SP	or via de Morgan	0	sub via and/not	2	22	1	19	1	6
+INST	or via de Morgan	0	sub via and/not	true	(1, 0, 0, 0, 0)	None	8 ms
+SP	or via de Morgan	0	xor via or-and	2	18	1	15	1	6
+INST	or via de Morgan	0	xor via or-and	true	(1, 0, 0, 0, 0)	None	6 ms
+SP	or via de Morgan	0	and via add-or	2	18	1	15	1	6
+INST	or via de Morgan	0	and via add-or	true	(1, 0, 0, 0, 0)	None	8 ms
+SP	or via de Morgan	0	negate via not+1	2	16	1	13	1	6
+INST	or via de Morgan	0	negate via not+1	true	(1, 0, 0, 0, 0)	None	5 ms
+SP	or via de Morgan	0	not via sub	2	14	1	11	1	5
+INST	or via de Morgan	0	not via sub	true	(1, 0, 0, 0, 0)	None	7 ms
+SP	or via de Morgan	0	or via add	2	18	1	15	1	6
+INST	or via de Morgan	0	or via add	true	(1, 0, 0, 0, 0)	None	7 ms
+SP	or via de Morgan	0	or via de Morgan	2	20	1	17	1	6
+INST	or via de Morgan	0	or via de Morgan	true	(1, 0, 0, 0, 0)	None	6 ms
+SP	or via de Morgan	0	bit select	2	18	1	15	1	7
+INST	or via de Morgan	0	bit select	true	(1, 0, 0, 0, 0)	None	7 ms
+SP	or via de Morgan	0	majority	2	22	1	19	1	7
+INST	or via de Morgan	0	majority	true	(1, 0, 0, 0, 0)	None	5 ms
+SP	or via de Morgan	0	swap-xor leftover	2	16	1	13	1	6
+INST	or via de Morgan	0	swap-xor leftover	true	(1, 0, 0, 0, 0)	None	7 ms
+SP	or via de Morgan	0	3-way add	2	16	1	13	1	7
+INST	or via de Morgan	0	3-way add	true	(1, 0, 0, 0, 0)	None	6 ms
+SP	or via de Morgan	1	isolate lowest 1	2	16	1	13	1	5
+INST	or via de Morgan	1	isolate lowest 1	true	(1, 0, 0, 0, 0)	None	8 ms
+SP	or via de Morgan	1	clear lowest 1	2	16	1	13	1	5
+INST	or via de Morgan	1	clear lowest 1	true	(1, 0, 0, 0, 0)	None	5 ms
+SP	or via de Morgan	1	mask trailing 0s	2	18	1	15	1	5
+INST	or via de Morgan	1	mask trailing 0s	true	(1, 0, 0, 0, 0)	None	6 ms
+SP	or via de Morgan	1	mask through lowest 1	2	16	1	13	1	5
+INST	or via de Morgan	1	mask through lowest 1	true	(1, 0, 0, 0, 0)	None	6 ms
+SP	or via de Morgan	1	propagate lowest 1 right	2	16	1	13	1	5
+INST	or via de Morgan	1	propagate lowest 1 right	true	(1, 0, 0, 0, 0)	None	7 ms
+SP	or via de Morgan	1	set lowest 0	2	16	1	13	1	6
+INST	or via de Morgan	1	set lowest 0	true	(1, 0, 0, 0, 0)	None	7 ms
+SP	or via de Morgan	1	isolate lowest 0	2	18	1	15	1	6
+INST	or via de Morgan	1	isolate lowest 0	true	(1, 0, 0, 0, 0)	None	7 ms
+SP	or via de Morgan	1	clear trailing 1s	2	16	1	13	1	6
+INST	or via de Morgan	1	clear trailing 1s	true	(1, 0, 0, 0, 0)	None	8 ms
+SP	or via de Morgan	1	floor average	2	20	1	17	1	6
+INST	or via de Morgan	1	floor average	true	(1, 0, 0, 0, 0)	None	7 ms
+SP	or via de Morgan	1	ceiling average	2	20	1	17	1	6
+INST	or via de Morgan	1	ceiling average	true	(1, 0, 0, 0, 0)	None	10 ms
+SP	or via de Morgan	1	min via lt mask	2	22	1	19	1	6
+INST	or via de Morgan	1	min via lt mask	true	(1, 0, 0, 0, 0)	None	7 ms
+SP	or via de Morgan	1	max via lt mask	2	22	1	19	1	6
+INST	or via de Morgan	1	max via lt mask	true	(1, 0, 0, 0, 0)	None	6 ms
+SP	or via de Morgan	1	add via xor/and	2	20	1	17	1	6
+INST	or via de Morgan	1	add via xor/and	true	(1, 0, 0, 0, 0)	None	8 ms
+SP	or via de Morgan	1	add via or/and	2	18	1	15	1	6
+INST	or via de Morgan	1	add via or/and	true	(1, 0, 0, 0, 0)	None	7 ms
+SP	or via de Morgan	1	sub via and/not	2	22	1	19	1	6
+INST	or via de Morgan	1	sub via and/not	true	(1, 0, 0, 0, 0)	None	7 ms
+SP	or via de Morgan	1	xor via or-and	2	18	1	15	1	6
+INST	or via de Morgan	1	xor via or-and	true	(1, 0, 0, 0, 0)	None	7 ms
+SP	or via de Morgan	1	and via add-or	2	18	1	15	1	6
+INST	or via de Morgan	1	and via add-or	true	(1, 0, 0, 0, 0)	None	6 ms
+SP	or via de Morgan	1	negate via not+1	2	16	1	13	1	6
+INST	or via de Morgan	1	negate via not+1	true	(1, 0, 0, 0, 0)	None	7 ms
+SP	or via de Morgan	1	not via sub	2	14	1	11	1	5
+INST	or via de Morgan	1	not via sub	true	(1, 0, 0, 0, 0)	None	6 ms
+SP	or via de Morgan	1	or via add	2	18	1	15	1	6
+INST	or via de Morgan	1	or via add	true	(1, 0, 0, 0, 0)	None	5 ms
+SP	or via de Morgan	1	or via de Morgan	2	20	1	17	1	6
+INST	or via de Morgan	1	or via de Morgan	true	(1, 0, 0, 0, 0)	None	8 ms
+SP	or via de Morgan	1	bit select	2	18	1	15	1	7
+INST	or via de Morgan	1	bit select	true	(1, 0, 0, 0, 0)	None	5 ms
+SP	or via de Morgan	1	majority	2	22	1	19	1	7
+INST	or via de Morgan	1	majority	true	(1, 0, 0, 0, 0)	None	8 ms
+SP	or via de Morgan	1	swap-xor leftover	2	16	1	13	1	6
+INST	or via de Morgan	1	swap-xor leftover	true	(1, 0, 0, 0, 0)	None	5 ms
+SP	or via de Morgan	1	3-way add	2	16	1	13	1	7
+INST	or via de Morgan	1	3-way add	true	(1, 0, 0, 0, 0)	None	8 ms
+SP	bit select	0	isolate lowest 1	2	15	1	11	1	5
+INST	bit select	0	isolate lowest 1	true	(1, 0, 0, 0, 0)	None	7 ms
+SP	bit select	0	clear lowest 1	2	15	1	11	1	5
+INST	bit select	0	clear lowest 1	true	(1, 0, 0, 0, 0)	None	4 ms
+SP	bit select	0	mask trailing 0s	2	17	1	13	1	5
+INST	bit select	0	mask trailing 0s	true	(1, 0, 0, 0, 0)	None	6 ms
+SP	bit select	0	mask through lowest 1	2	15	1	11	1	5
+INST	bit select	0	mask through lowest 1	true	(1, 0, 0, 0, 0)	None	5 ms
+SP	bit select	0	propagate lowest 1 right	2	15	1	11	1	5
+INST	bit select	0	propagate lowest 1 right	true	(1, 0, 0, 0, 0)	None	6 ms
+SP	bit select	0	set lowest 0	2	15	1	11	1	6
+INST	bit select	0	set lowest 0	true	(1, 0, 0, 0, 0)	None	7 ms
+SP	bit select	0	isolate lowest 0	2	17	1	13	1	6
+INST	bit select	0	isolate lowest 0	true	(1, 0, 0, 0, 0)	None	7 ms
+SP	bit select	0	clear trailing 1s	2	15	1	11	1	6
+INST	bit select	0	clear trailing 1s	true	(1, 0, 0, 0, 0)	None	5 ms
+SP	bit select	0	floor average	2	19	1	15	1	6
+INST	bit select	0	floor average	true	(1, 0, 0, 0, 0)	None	8 ms
+SP	bit select	0	ceiling average	2	19	1	15	1	6
+INST	bit select	0	ceiling average	true	(1, 0, 0, 0, 0)	None	8 ms
+SP	bit select	0	min via lt mask	2	21	1	17	1	6
+INST	bit select	0	min via lt mask	true	(1, 0, 0, 0, 0)	None	6 ms
+SP	bit select	0	max via lt mask	2	21	1	17	1	6
+INST	bit select	0	max via lt mask	true	(1, 0, 0, 0, 0)	None	9 ms
+SP	bit select	0	add via xor/and	2	19	1	15	1	6
+INST	bit select	0	add via xor/and	true	(1, 0, 0, 0, 0)	None	5 ms
+SP	bit select	0	add via or/and	2	17	1	13	1	6
+INST	bit select	0	add via or/and	true	(1, 0, 0, 0, 0)	None	7 ms
+SP	bit select	0	sub via and/not	2	21	1	17	1	6
+INST	bit select	0	sub via and/not	true	(1, 0, 0, 0, 0)	None	5 ms
+SP	bit select	0	xor via or-and	2	17	1	13	1	6
+INST	bit select	0	xor via or-and	true	(1, 0, 0, 0, 0)	None	7 ms
+SP	bit select	0	and via add-or	2	17	1	13	1	6
+INST	bit select	0	and via add-or	true	(1, 0, 0, 0, 0)	None	7 ms
+SP	bit select	0	negate via not+1	2	15	1	11	1	6
+INST	bit select	0	negate via not+1	true	(1, 0, 0, 0, 0)	None	7 ms
+SP	bit select	0	not via sub	2	13	1	9	1	5
+INST	bit select	0	not via sub	true	(1, 0, 0, 0, 0)	None	4 ms
+SP	bit select	0	or via add	2	17	1	13	1	6
+INST	bit select	0	or via add	true	(1, 0, 0, 0, 0)	None	4 ms
+SP	bit select	0	or via de Morgan	2	19	1	15	1	6
+INST	bit select	0	or via de Morgan	true	(1, 0, 0, 0, 0)	None	6 ms
+SP	bit select	0	bit select	2	17	1	13	1	7
+INST	bit select	0	bit select	true	(1, 0, 0, 0, 0)	None	6 ms
+SP	bit select	0	majority	2	21	1	17	1	7
+INST	bit select	0	majority	true	(1, 0, 0, 0, 0)	None	8 ms
+SP	bit select	0	swap-xor leftover	2	15	1	11	1	6
+INST	bit select	0	swap-xor leftover	true	(1, 0, 0, 0, 0)	None	6 ms
+SP	bit select	0	3-way add	2	15	1	11	1	7
+INST	bit select	0	3-way add	true	(1, 0, 0, 0, 0)	None	6 ms
+SP	bit select	1	isolate lowest 1	2	15	2	15	0	4
+SP	bit select	1	clear lowest 1	2	15	2	15	0	4
+SP	bit select	1	mask trailing 0s	2	17	2	17	0	4
+SP	bit select	1	mask through lowest 1	2	15	2	15	0	4
+SP	bit select	1	propagate lowest 1 right	2	15	2	15	0	4
+SP	bit select	1	set lowest 0	2	15	2	15	0	5
+SP	bit select	1	isolate lowest 0	2	17	2	17	0	5
+SP	bit select	1	clear trailing 1s	2	15	2	15	0	5
+SP	bit select	1	floor average	2	19	2	19	0	5
+SP	bit select	1	ceiling average	2	19	2	19	0	5
+SP	bit select	1	min via lt mask	2	21	2	21	0	5
+SP	bit select	1	max via lt mask	2	21	2	21	0	5
+SP	bit select	1	add via xor/and	2	19	2	19	0	5
+SP	bit select	1	add via or/and	2	17	2	17	0	5
+SP	bit select	1	sub via and/not	2	21	2	21	0	5
+SP	bit select	1	xor via or-and	2	17	2	17	0	5
+SP	bit select	1	and via add-or	2	17	2	17	0	5
+SP	bit select	1	negate via not+1	2	15	2	15	0	5
+SP	bit select	1	not via sub	2	13	2	13	0	4
+SP	bit select	1	or via add	2	17	2	17	0	5
+SP	bit select	1	or via de Morgan	2	19	2	19	0	5
+SP	bit select	1	bit select	2	17	2	17	0	6
+SP	bit select	1	majority	2	21	2	21	0	6
+SP	bit select	1	swap-xor leftover	2	15	2	15	0	5
+SP	bit select	1	3-way add	2	15	2	15	0	6
+SP	bit select	2	isolate lowest 1	2	15	1	11	1	5
+INST	bit select	2	isolate lowest 1	true	(1, 0, 0, 0, 0)	None	5 ms
+SP	bit select	2	clear lowest 1	2	15	1	11	1	5
+INST	bit select	2	clear lowest 1	true	(1, 0, 0, 0, 0)	None	5 ms
+SP	bit select	2	mask trailing 0s	2	17	1	13	1	5
+INST	bit select	2	mask trailing 0s	true	(1, 0, 0, 0, 0)	None	5 ms
+SP	bit select	2	mask through lowest 1	2	15	1	11	1	5
+INST	bit select	2	mask through lowest 1	true	(1, 0, 0, 0, 0)	None	7 ms
+SP	bit select	2	propagate lowest 1 right	2	15	1	11	1	5
+INST	bit select	2	propagate lowest 1 right	true	(1, 0, 0, 0, 0)	None	7 ms
+SP	bit select	2	set lowest 0	2	15	1	11	1	6
+INST	bit select	2	set lowest 0	true	(1, 0, 0, 0, 0)	None	7 ms
+SP	bit select	2	isolate lowest 0	2	17	1	13	1	6
+INST	bit select	2	isolate lowest 0	true	(1, 0, 0, 0, 0)	None	7 ms
+SP	bit select	2	clear trailing 1s	2	15	1	11	1	6
+INST	bit select	2	clear trailing 1s	true	(1, 0, 0, 0, 0)	None	5 ms
+SP	bit select	2	floor average	2	19	1	15	1	6
+INST	bit select	2	floor average	true	(1, 0, 0, 0, 0)	None	7 ms
+SP	bit select	2	ceiling average	2	19	1	15	1	6
+INST	bit select	2	ceiling average	true	(1, 0, 0, 0, 0)	None	9 ms
+SP	bit select	2	min via lt mask	2	21	1	17	1	6
+INST	bit select	2	min via lt mask	true	(1, 0, 0, 0, 0)	None	7 ms
+SP	bit select	2	max via lt mask	2	21	1	17	1	6
+INST	bit select	2	max via lt mask	true	(1, 0, 0, 0, 0)	None	8 ms
+SP	bit select	2	add via xor/and	2	19	1	15	1	6
+INST	bit select	2	add via xor/and	true	(1, 0, 0, 0, 0)	None	6 ms
+SP	bit select	2	add via or/and	2	17	1	13	1	6
+INST	bit select	2	add via or/and	true	(1, 0, 0, 0, 0)	None	7 ms
+SP	bit select	2	sub via and/not	2	21	1	17	1	6
+INST	bit select	2	sub via and/not	true	(1, 0, 0, 0, 0)	None	8 ms
+SP	bit select	2	xor via or-and	2	17	1	13	1	6
+INST	bit select	2	xor via or-and	true	(1, 0, 0, 0, 0)	None	8 ms
+SP	bit select	2	and via add-or	2	17	1	13	1	6
+INST	bit select	2	and via add-or	true	(1, 0, 0, 0, 0)	None	7 ms
+SP	bit select	2	negate via not+1	2	15	1	11	1	6
+INST	bit select	2	negate via not+1	true	(1, 0, 0, 0, 0)	None	7 ms
+SP	bit select	2	not via sub	2	13	1	9	1	5
+INST	bit select	2	not via sub	true	(1, 0, 0, 0, 0)	None	7 ms
+SP	bit select	2	or via add	2	17	1	13	1	6
+INST	bit select	2	or via add	true	(1, 0, 0, 0, 0)	None	6 ms
+SP	bit select	2	or via de Morgan	2	19	1	15	1	6
+INST	bit select	2	or via de Morgan	true	(1, 0, 0, 0, 0)	None	5 ms
+SP	bit select	2	bit select	2	17	1	13	1	7
+INST	bit select	2	bit select	true	(1, 0, 0, 0, 0)	None	7 ms
+SP	bit select	2	majority	2	21	1	17	1	7
+INST	bit select	2	majority	true	(1, 0, 0, 0, 0)	None	5 ms
+SP	bit select	2	swap-xor leftover	2	15	1	11	1	6
+INST	bit select	2	swap-xor leftover	true	(1, 0, 0, 0, 0)	None	8 ms
+SP	bit select	2	3-way add	2	15	1	11	1	7
+INST	bit select	2	3-way add	true	(1, 0, 0, 0, 0)	None	7 ms
+SP	majority	0	isolate lowest 1	2	19	2	19	0	4
+SP	majority	0	clear lowest 1	2	19	2	19	0	4
+SP	majority	0	mask trailing 0s	2	21	2	21	0	4
+SP	majority	0	mask through lowest 1	2	19	2	19	0	4
+SP	majority	0	propagate lowest 1 right	2	19	2	19	0	4
+SP	majority	0	set lowest 0	2	19	2	19	0	5
+SP	majority	0	isolate lowest 0	2	21	2	21	0	5
+SP	majority	0	clear trailing 1s	2	19	2	19	0	5
+SP	majority	0	floor average	2	23	2	23	0	5
+SP	majority	0	ceiling average	2	23	2	23	0	5
+SP	majority	0	min via lt mask	2	25	2	25	0	5
+SP	majority	0	max via lt mask	2	25	2	25	0	5
+SP	majority	0	add via xor/and	2	23	2	23	0	5
+SP	majority	0	add via or/and	2	21	2	21	0	5
+SP	majority	0	sub via and/not	2	25	2	25	0	5
+SP	majority	0	xor via or-and	2	21	2	21	0	5
+SP	majority	0	and via add-or	2	21	2	21	0	5
+SP	majority	0	negate via not+1	2	19	2	19	0	5
+SP	majority	0	not via sub	2	17	2	17	0	4
+SP	majority	0	or via add	2	21	2	21	0	5
+SP	majority	0	or via de Morgan	2	23	2	23	0	5
+SP	majority	0	bit select	2	21	2	21	0	6
+SP	majority	0	majority	2	25	2	25	0	6
+SP	majority	0	swap-xor leftover	2	19	2	19	0	5
+SP	majority	0	3-way add	2	19	2	19	0	6
+SP	majority	1	isolate lowest 1	2	19	2	19	0	4
+SP	majority	1	clear lowest 1	2	19	2	19	0	4
+SP	majority	1	mask trailing 0s	2	21	2	21	0	4
+SP	majority	1	mask through lowest 1	2	19	2	19	0	4
+SP	majority	1	propagate lowest 1 right	2	19	2	19	0	4
+SP	majority	1	set lowest 0	2	19	2	19	0	5
+SP	majority	1	isolate lowest 0	2	21	2	21	0	5
+SP	majority	1	clear trailing 1s	2	19	2	19	0	5
+SP	majority	1	floor average	2	23	2	23	0	5
+SP	majority	1	ceiling average	2	23	2	23	0	5
+SP	majority	1	min via lt mask	2	25	2	25	0	5
+SP	majority	1	max via lt mask	2	25	2	25	0	5
+SP	majority	1	add via xor/and	2	23	2	23	0	5
+SP	majority	1	add via or/and	2	21	2	21	0	5
+SP	majority	1	sub via and/not	2	25	2	25	0	5
+SP	majority	1	xor via or-and	2	21	2	21	0	5
+SP	majority	1	and via add-or	2	21	2	21	0	5
+SP	majority	1	negate via not+1	2	19	2	19	0	5
+SP	majority	1	not via sub	2	17	2	17	0	4
+SP	majority	1	or via add	2	21	2	21	0	5
+SP	majority	1	or via de Morgan	2	23	2	23	0	5
+SP	majority	1	bit select	2	21	2	21	0	6
+SP	majority	1	majority	2	25	2	25	0	6
+SP	majority	1	swap-xor leftover	2	19	2	19	0	5
+SP	majority	1	3-way add	2	19	2	19	0	6
+SP	majority	2	isolate lowest 1	2	19	2	19	0	4
+SP	majority	2	clear lowest 1	2	19	2	19	0	4
+SP	majority	2	mask trailing 0s	2	21	2	21	0	4
+SP	majority	2	mask through lowest 1	2	19	2	19	0	4
+SP	majority	2	propagate lowest 1 right	2	19	2	19	0	4
+SP	majority	2	set lowest 0	2	19	2	19	0	5
+SP	majority	2	isolate lowest 0	2	21	2	21	0	5
+SP	majority	2	clear trailing 1s	2	19	2	19	0	5
+SP	majority	2	floor average	2	23	2	23	0	5
+SP	majority	2	ceiling average	2	23	2	23	0	5
+SP	majority	2	min via lt mask	2	25	2	25	0	5
+SP	majority	2	max via lt mask	2	25	2	25	0	5
+SP	majority	2	add via xor/and	2	23	2	23	0	5
+SP	majority	2	add via or/and	2	21	2	21	0	5
+SP	majority	2	sub via and/not	2	25	2	25	0	5
+SP	majority	2	xor via or-and	2	21	2	21	0	5
+SP	majority	2	and via add-or	2	21	2	21	0	5
+SP	majority	2	negate via not+1	2	19	2	19	0	5
+SP	majority	2	not via sub	2	17	2	17	0	4
+SP	majority	2	or via add	2	21	2	21	0	5
+SP	majority	2	or via de Morgan	2	23	2	23	0	5
+SP	majority	2	bit select	2	21	2	21	0	6
+SP	majority	2	majority	2	25	2	25	0	6
+SP	majority	2	swap-xor leftover	2	19	2	19	0	5
+SP	majority	2	3-way add	2	19	2	19	0	6
+SP	swap-xor leftover	0	isolate lowest 1	2	12	1	9	1	5
+INST	swap-xor leftover	0	isolate lowest 1	true	(1, 0, 0, 0, 0)	None	6 ms
+SP	swap-xor leftover	0	clear lowest 1	2	12	1	9	1	5
+INST	swap-xor leftover	0	clear lowest 1	true	(1, 0, 0, 0, 0)	None	6 ms
+SP	swap-xor leftover	0	mask trailing 0s	2	14	1	11	1	5
+INST	swap-xor leftover	0	mask trailing 0s	true	(1, 0, 0, 0, 0)	None	6 ms
+SP	swap-xor leftover	0	mask through lowest 1	2	12	1	9	1	5
+INST	swap-xor leftover	0	mask through lowest 1	true	(1, 0, 0, 0, 0)	None	4 ms
+SP	swap-xor leftover	0	propagate lowest 1 right	2	12	1	9	1	5
+INST	swap-xor leftover	0	propagate lowest 1 right	true	(1, 0, 0, 0, 0)	None	6 ms
+SP	swap-xor leftover	0	set lowest 0	2	12	1	9	1	6
+INST	swap-xor leftover	0	set lowest 0	true	(1, 0, 0, 0, 0)	None	7 ms
+SP	swap-xor leftover	0	isolate lowest 0	2	14	1	11	1	6
+INST	swap-xor leftover	0	isolate lowest 0	true	(1, 0, 0, 0, 0)	None	7 ms
+SP	swap-xor leftover	0	clear trailing 1s	2	12	1	9	1	6
+INST	swap-xor leftover	0	clear trailing 1s	true	(1, 0, 0, 0, 0)	None	7 ms
+SP	swap-xor leftover	0	floor average	2	16	1	13	1	6
+INST	swap-xor leftover	0	floor average	true	(1, 0, 0, 0, 0)	None	8 ms
+SP	swap-xor leftover	0	ceiling average	2	16	1	13	1	6
+INST	swap-xor leftover	0	ceiling average	true	(1, 0, 0, 0, 0)	None	9 ms
+SP	swap-xor leftover	0	min via lt mask	2	18	1	15	1	6
+INST	swap-xor leftover	0	min via lt mask	true	(1, 0, 0, 0, 0)	None	7 ms
+SP	swap-xor leftover	0	max via lt mask	2	18	1	15	1	6
+INST	swap-xor leftover	0	max via lt mask	true	(1, 0, 0, 0, 0)	None	5 ms
+SP	swap-xor leftover	0	add via xor/and	2	16	1	13	1	6
+INST	swap-xor leftover	0	add via xor/and	true	(1, 0, 0, 0, 0)	None	7 ms
+SP	swap-xor leftover	0	add via or/and	2	14	1	11	1	6
+INST	swap-xor leftover	0	add via or/and	true	(1, 0, 0, 0, 0)	None	6 ms
+SP	swap-xor leftover	0	sub via and/not	2	18	1	15	1	6
+INST	swap-xor leftover	0	sub via and/not	true	(1, 0, 0, 0, 0)	None	7 ms
+SP	swap-xor leftover	0	xor via or-and	2	14	1	11	1	6
+INST	swap-xor leftover	0	xor via or-and	true	(1, 0, 0, 0, 0)	None	5 ms
+SP	swap-xor leftover	0	and via add-or	2	14	1	11	1	6
+INST	swap-xor leftover	0	and via add-or	true	(1, 0, 0, 0, 0)	None	8 ms
+SP	swap-xor leftover	0	negate via not+1	2	12	1	9	1	6
+INST	swap-xor leftover	0	negate via not+1	true	(1, 0, 0, 0, 0)	None	7 ms
+SP	swap-xor leftover	0	not via sub	2	10	1	7	1	5
+INST	swap-xor leftover	0	not via sub	true	(1, 0, 0, 0, 0)	None	4 ms
+SP	swap-xor leftover	0	or via add	2	14	1	11	1	6
+INST	swap-xor leftover	0	or via add	true	(1, 0, 0, 0, 0)	None	5 ms
+SP	swap-xor leftover	0	or via de Morgan	2	16	1	13	1	6
+INST	swap-xor leftover	0	or via de Morgan	true	(1, 0, 0, 0, 0)	None	7 ms
+SP	swap-xor leftover	0	bit select	2	14	1	11	1	7
+INST	swap-xor leftover	0	bit select	true	(1, 0, 0, 0, 0)	None	7 ms
+SP	swap-xor leftover	0	majority	2	18	1	15	1	7
+INST	swap-xor leftover	0	majority	true	(1, 0, 0, 0, 0)	None	7 ms
+SP	swap-xor leftover	0	swap-xor leftover	2	12	1	9	1	6
+INST	swap-xor leftover	0	swap-xor leftover	true	(1, 0, 0, 0, 0)	None	4 ms
+SP	swap-xor leftover	0	3-way add	2	12	1	9	1	7
+INST	swap-xor leftover	0	3-way add	true	(1, 0, 0, 0, 0)	None	7 ms
+SP	swap-xor leftover	1	isolate lowest 1	2	12	2	12	0	4
+SP	swap-xor leftover	1	clear lowest 1	2	12	2	12	0	4
+SP	swap-xor leftover	1	mask trailing 0s	2	14	2	14	0	4
+SP	swap-xor leftover	1	mask through lowest 1	2	12	2	12	0	4
+SP	swap-xor leftover	1	propagate lowest 1 right	2	12	2	12	0	4
+SP	swap-xor leftover	1	set lowest 0	2	12	2	12	0	5
+SP	swap-xor leftover	1	isolate lowest 0	2	14	2	14	0	5
+SP	swap-xor leftover	1	clear trailing 1s	2	12	2	12	0	5
+SP	swap-xor leftover	1	floor average	2	16	2	16	0	5
+SP	swap-xor leftover	1	ceiling average	2	16	2	16	0	5
+SP	swap-xor leftover	1	min via lt mask	2	18	2	18	0	5
+SP	swap-xor leftover	1	max via lt mask	2	18	2	18	0	5
+SP	swap-xor leftover	1	add via xor/and	2	16	2	16	0	5
+SP	swap-xor leftover	1	add via or/and	2	14	2	14	0	5
+SP	swap-xor leftover	1	sub via and/not	2	18	2	18	0	5
+SP	swap-xor leftover	1	xor via or-and	2	14	2	14	0	5
+SP	swap-xor leftover	1	and via add-or	2	14	2	14	0	5
+SP	swap-xor leftover	1	negate via not+1	2	12	2	12	0	5
+SP	swap-xor leftover	1	not via sub	2	10	2	10	0	4
+SP	swap-xor leftover	1	or via add	2	14	2	14	0	5
+SP	swap-xor leftover	1	or via de Morgan	2	16	2	16	0	5
+SP	swap-xor leftover	1	bit select	2	14	2	14	0	6
+SP	swap-xor leftover	1	majority	2	18	2	18	0	6
+SP	swap-xor leftover	1	swap-xor leftover	2	12	2	12	0	5
+SP	swap-xor leftover	1	3-way add	2	12	2	12	0	6
+SP	3-way add	0	isolate lowest 1	2	13	1	9	1	5
+INST	3-way add	0	isolate lowest 1	true	(1, 0, 0, 0, 0)	None	9 ms
+SP	3-way add	0	clear lowest 1	2	13	1	9	1	5
+INST	3-way add	0	clear lowest 1	true	(1, 0, 0, 0, 0)	None	7 ms
+SP	3-way add	0	mask trailing 0s	2	15	1	11	1	5
+INST	3-way add	0	mask trailing 0s	true	(1, 0, 0, 0, 0)	None	7 ms
+SP	3-way add	0	mask through lowest 1	2	13	1	9	1	5
+INST	3-way add	0	mask through lowest 1	true	(1, 0, 0, 0, 0)	None	5 ms
+SP	3-way add	0	propagate lowest 1 right	2	13	1	9	1	5
+INST	3-way add	0	propagate lowest 1 right	true	(1, 0, 0, 0, 0)	None	5 ms
+SP	3-way add	0	set lowest 0	2	13	1	9	1	6
+INST	3-way add	0	set lowest 0	true	(1, 0, 0, 0, 0)	None	4 ms
+SP	3-way add	0	isolate lowest 0	2	15	1	11	1	6
+INST	3-way add	0	isolate lowest 0	true	(1, 0, 0, 0, 0)	None	5 ms
+SP	3-way add	0	clear trailing 1s	2	13	1	9	1	6
+INST	3-way add	0	clear trailing 1s	true	(1, 0, 0, 0, 0)	None	5 ms
+SP	3-way add	0	floor average	2	17	1	13	1	6
+INST	3-way add	0	floor average	true	(1, 0, 0, 0, 0)	None	8 ms
+SP	3-way add	0	ceiling average	2	17	1	13	1	6
+INST	3-way add	0	ceiling average	true	(1, 0, 0, 0, 0)	None	8 ms
+SP	3-way add	0	min via lt mask	2	19	1	15	1	6
+INST	3-way add	0	min via lt mask	true	(1, 0, 0, 0, 0)	None	8 ms
+SP	3-way add	0	max via lt mask	2	19	1	15	1	6
+INST	3-way add	0	max via lt mask	true	(1, 0, 0, 0, 0)	None	8 ms
+SP	3-way add	0	add via xor/and	2	17	1	13	1	6
+INST	3-way add	0	add via xor/and	true	(1, 0, 0, 0, 0)	None	7 ms
+SP	3-way add	0	add via or/and	2	15	1	11	1	6
+INST	3-way add	0	add via or/and	true	(1, 0, 0, 0, 0)	None	6 ms
+SP	3-way add	0	sub via and/not	2	19	1	15	1	6
+INST	3-way add	0	sub via and/not	true	(1, 0, 0, 0, 0)	None	5 ms
+SP	3-way add	0	xor via or-and	2	15	1	11	1	6
+INST	3-way add	0	xor via or-and	true	(1, 0, 0, 0, 0)	None	6 ms
+SP	3-way add	0	and via add-or	2	15	1	11	1	6
+INST	3-way add	0	and via add-or	true	(1, 0, 0, 0, 0)	None	6 ms
+SP	3-way add	0	negate via not+1	2	13	1	9	1	6
+INST	3-way add	0	negate via not+1	true	(1, 0, 0, 0, 0)	None	6 ms
+SP	3-way add	0	not via sub	2	11	1	7	1	5
+INST	3-way add	0	not via sub	true	(1, 0, 0, 0, 0)	None	7 ms
+SP	3-way add	0	or via add	2	15	1	11	1	6
+INST	3-way add	0	or via add	true	(1, 0, 0, 0, 0)	None	5 ms
+SP	3-way add	0	or via de Morgan	2	17	1	13	1	6
+INST	3-way add	0	or via de Morgan	true	(1, 0, 0, 0, 0)	None	7 ms
+SP	3-way add	0	bit select	2	15	1	11	1	7
+INST	3-way add	0	bit select	true	(1, 0, 0, 0, 0)	None	7 ms
+SP	3-way add	0	majority	2	19	1	15	1	7
+INST	3-way add	0	majority	true	(1, 0, 0, 0, 0)	None	6 ms
+SP	3-way add	0	swap-xor leftover	2	13	1	9	1	6
+INST	3-way add	0	swap-xor leftover	true	(1, 0, 0, 0, 0)	None	4 ms
+SP	3-way add	0	3-way add	2	13	1	9	1	7
+INST	3-way add	0	3-way add	true	(1, 0, 0, 0, 0)	None	6 ms
+SP	3-way add	1	isolate lowest 1	2	13	1	9	1	5
+INST	3-way add	1	isolate lowest 1	true	(1, 0, 0, 0, 0)	None	5 ms
+SP	3-way add	1	clear lowest 1	2	13	1	9	1	5
+INST	3-way add	1	clear lowest 1	true	(1, 0, 0, 0, 0)	None	6 ms
+SP	3-way add	1	mask trailing 0s	2	15	1	11	1	5
+INST	3-way add	1	mask trailing 0s	true	(1, 0, 0, 0, 0)	None	7 ms
+SP	3-way add	1	mask through lowest 1	2	13	1	9	1	5
+INST	3-way add	1	mask through lowest 1	true	(1, 0, 0, 0, 0)	None	5 ms
+SP	3-way add	1	propagate lowest 1 right	2	13	1	9	1	5
+INST	3-way add	1	propagate lowest 1 right	true	(1, 0, 0, 0, 0)	None	6 ms
+SP	3-way add	1	set lowest 0	2	13	1	9	1	6
+INST	3-way add	1	set lowest 0	true	(1, 0, 0, 0, 0)	None	5 ms
+SP	3-way add	1	isolate lowest 0	2	15	1	11	1	6
+INST	3-way add	1	isolate lowest 0	true	(1, 0, 0, 0, 0)	None	6 ms
+SP	3-way add	1	clear trailing 1s	2	13	1	9	1	6
+INST	3-way add	1	clear trailing 1s	true	(1, 0, 0, 0, 0)	None	5 ms
+SP	3-way add	1	floor average	2	17	1	13	1	6
+INST	3-way add	1	floor average	true	(1, 0, 0, 0, 0)	None	6 ms
+SP	3-way add	1	ceiling average	2	17	1	13	1	6
+INST	3-way add	1	ceiling average	true	(1, 0, 0, 0, 0)	None	8 ms
+SP	3-way add	1	min via lt mask	2	19	1	15	1	6
+INST	3-way add	1	min via lt mask	true	(1, 0, 0, 0, 0)	None	6 ms
+SP	3-way add	1	max via lt mask	2	19	1	15	1	6
+INST	3-way add	1	max via lt mask	true	(1, 0, 0, 0, 0)	None	8 ms
+SP	3-way add	1	add via xor/and	2	17	1	13	1	6
+INST	3-way add	1	add via xor/and	true	(1, 0, 0, 0, 0)	None	6 ms
+SP	3-way add	1	add via or/and	2	15	1	11	1	6
+INST	3-way add	1	add via or/and	true	(1, 0, 0, 0, 0)	None	9 ms
+SP	3-way add	1	sub via and/not	2	19	1	15	1	6
+INST	3-way add	1	sub via and/not	true	(1, 0, 0, 0, 0)	None	10 ms
+SP	3-way add	1	xor via or-and	2	15	1	11	1	6
+INST	3-way add	1	xor via or-and	true	(1, 0, 0, 0, 0)	None	8 ms
+SP	3-way add	1	and via add-or	2	15	1	11	1	6
+INST	3-way add	1	and via add-or	true	(1, 0, 0, 0, 0)	None	9 ms
+SP	3-way add	1	negate via not+1	2	13	1	9	1	6
+INST	3-way add	1	negate via not+1	true	(1, 0, 0, 0, 0)	None	5 ms
+SP	3-way add	1	not via sub	2	11	1	7	1	5
+INST	3-way add	1	not via sub	true	(1, 0, 0, 0, 0)	None	7 ms
+SP	3-way add	1	or via add	2	15	1	11	1	6
+INST	3-way add	1	or via add	true	(1, 0, 0, 0, 0)	None	5 ms
+SP	3-way add	1	or via de Morgan	2	17	1	13	1	6
+INST	3-way add	1	or via de Morgan	true	(1, 0, 0, 0, 0)	None	5 ms
+SP	3-way add	1	bit select	2	15	1	11	1	7
+INST	3-way add	1	bit select	true	(1, 0, 0, 0, 0)	None	5 ms
+SP	3-way add	1	majority	2	19	1	15	1	7
+INST	3-way add	1	majority	true	(1, 0, 0, 0, 0)	None	6 ms
+SP	3-way add	1	swap-xor leftover	2	13	1	9	1	6
+INST	3-way add	1	swap-xor leftover	true	(1, 0, 0, 0, 0)	None	6 ms
+SP	3-way add	1	3-way add	2	13	1	9	1	7
+INST	3-way add	1	3-way add	true	(1, 0, 0, 0, 0)	None	6 ms
+SP	3-way add	2	isolate lowest 1	2	13	1	9	1	5
+INST	3-way add	2	isolate lowest 1	true	(1, 0, 0, 0, 0)	None	5 ms
+SP	3-way add	2	clear lowest 1	2	13	1	9	1	5
+INST	3-way add	2	clear lowest 1	true	(1, 0, 0, 0, 0)	None	4 ms
+SP	3-way add	2	mask trailing 0s	2	15	1	11	1	5
+INST	3-way add	2	mask trailing 0s	true	(1, 0, 0, 0, 0)	None	4 ms
+SP	3-way add	2	mask through lowest 1	2	13	1	9	1	5
+INST	3-way add	2	mask through lowest 1	true	(1, 0, 0, 0, 0)	None	5 ms
+SP	3-way add	2	propagate lowest 1 right	2	13	1	9	1	5
+INST	3-way add	2	propagate lowest 1 right	true	(1, 0, 0, 0, 0)	None	8 ms
+SP	3-way add	2	set lowest 0	2	13	1	9	1	6
+INST	3-way add	2	set lowest 0	true	(1, 0, 0, 0, 0)	None	5 ms
+SP	3-way add	2	isolate lowest 0	2	15	1	11	1	6
+INST	3-way add	2	isolate lowest 0	true	(1, 0, 0, 0, 0)	None	6 ms
+SP	3-way add	2	clear trailing 1s	2	13	1	9	1	6
+INST	3-way add	2	clear trailing 1s	true	(1, 0, 0, 0, 0)	None	5 ms
+SP	3-way add	2	floor average	2	17	1	13	1	6
+INST	3-way add	2	floor average	true	(1, 0, 0, 0, 0)	None	7 ms
+SP	3-way add	2	ceiling average	2	17	1	13	1	6
+INST	3-way add	2	ceiling average	true	(1, 0, 0, 0, 0)	None	7 ms
+SP	3-way add	2	min via lt mask	2	19	1	15	1	6
+INST	3-way add	2	min via lt mask	true	(1, 0, 0, 0, 0)	None	5 ms
+SP	3-way add	2	max via lt mask	2	19	1	15	1	6
+INST	3-way add	2	max via lt mask	true	(1, 0, 0, 0, 0)	None	10 ms
+SP	3-way add	2	add via xor/and	2	17	1	13	1	6
+INST	3-way add	2	add via xor/and	true	(1, 0, 0, 0, 0)	None	5 ms
+SP	3-way add	2	add via or/and	2	15	1	11	1	6
+INST	3-way add	2	add via or/and	true	(1, 0, 0, 0, 0)	None	4 ms
+SP	3-way add	2	sub via and/not	2	19	1	15	1	6
+INST	3-way add	2	sub via and/not	true	(1, 0, 0, 0, 0)	None	8 ms
+SP	3-way add	2	xor via or-and	2	15	1	11	1	6
+INST	3-way add	2	xor via or-and	true	(1, 0, 0, 0, 0)	None	6 ms
+SP	3-way add	2	and via add-or	2	15	1	11	1	6
+INST	3-way add	2	and via add-or	true	(1, 0, 0, 0, 0)	None	5 ms
+SP	3-way add	2	negate via not+1	2	13	1	9	1	6
+INST	3-way add	2	negate via not+1	true	(1, 0, 0, 0, 0)	None	5 ms
+SP	3-way add	2	not via sub	2	11	1	7	1	5
+INST	3-way add	2	not via sub	true	(1, 0, 0, 0, 0)	None	8 ms
+SP	3-way add	2	or via add	2	15	1	11	1	6
+INST	3-way add	2	or via add	true	(1, 0, 0, 0, 0)	None	7 ms
+SP	3-way add	2	or via de Morgan	2	17	1	13	1	6
+INST	3-way add	2	or via de Morgan	true	(1, 0, 0, 0, 0)	None	7 ms
+SP	3-way add	2	bit select	2	15	1	11	1	7
+INST	3-way add	2	bit select	true	(1, 0, 0, 0, 0)	None	7 ms
+SP	3-way add	2	majority	2	19	1	15	1	7
+INST	3-way add	2	majority	true	(1, 0, 0, 0, 0)	None	7 ms
+SP	3-way add	2	swap-xor leftover	2	13	1	9	1	6
+INST	3-way add	2	swap-xor leftover	true	(1, 0, 0, 0, 0)	None	8 ms
+SP	3-way add	2	3-way add	2	13	1	9	1	7
+INST	3-way add	2	3-way add	true	(1, 0, 0, 0, 0)	None	6 ms
+TOTAL	off	17861	on	16961	changed	275	not installed	0	3171 ms

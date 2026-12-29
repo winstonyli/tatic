@@ -1,0 +1,198 @@
+diff --git a/crates/tatic/src/jit/hd_corpus_tests.rs b/crates/tatic/src/jit/hd_corpus_tests.rs
+index a55fc0b2..3a0b2000 100644
+--- a/crates/tatic/src/jit/hd_corpus_tests.rs
++++ b/crates/tatic/src/jit/hd_corpus_tests.rs
+@@ -99,3 +99,67 @@ fn the_hd_routines_with_and_without_the_table_step() {
+         assert!(failed.is_empty(), "{} routine arms not installed or wrong:\n{}", failed.len(), failed.join("\n"));
+     });
+ }
++
++/// SPIKE: the 1,075 compositions in the form the engine keeps, with and without substituting a total operator argument
++/// used at most once. `SP` rows: module functions and instructions off and on, and the steps whose argument is an
++/// operator. A composition the spike changes is installed and compared with `eval` (`INST` rows).
++#[test]
++#[ignore]
++fn spike_substitute_a_single_use_operator_argument() {
++    use crate::jit::specialise::SPIKE_OFF;
++    use crate::lang::term::Term;
++    use crate::testing::law_proposer::hd_routines;
++    use crate::verify::spec_check::{Kind, Laws, applied};
++    use std::sync::atomic::Ordering::Relaxed;
++    on_big_thread(|| {
++        const V: [&str; 3] = ["x", "y", "z"];
++        let hd = hd_routines();
++        let texts: Vec<String> = routines().into_iter().map(|(_, t)| t).collect();
++        let none = Laws::default();
++        let measure = |s: &TermStore, h| {
++            let c = crate::jit::compile::compile_specialised(s, h, 3, &none).expect("a composition compiles");
++            let (mut ins, mut fns) = (0usize, 0usize);
++            for e in c.frag.records().into_iter().flatten() {
++                fns += 1;
++                tatic_wasm::machine::visit_ins(&e.code, &mut |_| ins += 1);
++            }
++            (fns, ins)
++        };
++        let (mut tot, mut changed, mut bad, start) = ([0usize; 2], 0usize, 0usize, Instant::now());
++        for f in 0..hd.len() {
++            for p in 0..hd[f].3 {
++                for g in 0..hd.len() {
++                    let inner = format!("({} {})", texts[g], V[..hd[g].3].join(" "));
++                    let args: Vec<&str> = (0..hd[f].3).map(|j| if j == p { inner.as_str() } else { V[j] }).collect();
++                    let text = format!("(lam (x y z) ({} {}))", texts[f], args.join(" "));
++                    let mut s = TermStore::new();
++                    let h = crate::support::samples::source(&mut s, &text);
++                    SPIKE_OFF.store(true, Relaxed);
++                    let off = measure(&s, h);
++                    SPIKE_OFF.store(false, Relaxed);
++                    let on = measure(&s, h);
++                    let (a_store, a) = applied(&s, h, 3).expect("closed");
++                    let sp = crate::jit::specialise::specialise(&a_store, a, &none);
++                    let _ = (Kind::BetaV, |t: &Term| matches!(t, Term::Prim(..)));
++                    let ops = usize::from(off != on);
++                    tot[0] += off.1;
++                    tot[1] += on.1;
++                    println!("SP\t{}\t{p}\t{}\t{}\t{}\t{}\t{}\t{ops}\t{}", hd[f].0, hd[g].0, off.0, off.1, on.0, on.1, sp.trace.len());
++                    if ops == 0 {
++                        continue;
++                    }
++                    changed += 1;
++                    let one = Instant::now();
++                    let mut jit = JitEngine::new();
++                    let wrong = tuples(3).into_iter().find(|args| jit.apply(&s, h, args) != apply_term(&s, h, args));
++                    let st = &jit.stats;
++                    let counts = (st.compiled, st.interpreted, st.verification_failures, st.declined_no_universal_proof, st.declined_ill_typed);
++                    let ok = wrong.is_none() && counts == (1, 0, 0, 0, 0) && jit.is_kernel_verified(h, 3);
++                    bad += usize::from(!ok);
++                    println!("INST\t{}\t{p}\t{}\t{ok}\t{counts:?}\t{wrong:?}\t{} ms", hd[f].0, hd[g].0, one.elapsed().as_millis());
++                }
++            }
++        }
++        println!("TOTAL\toff\t{}\ton\t{}\tchanged\t{changed}\tnot installed\t{bad}\t{} ms", tot[0], tot[1], start.elapsed().as_millis());
++    });
++}
+diff --git a/crates/tatic/src/jit/specialise.rs b/crates/tatic/src/jit/specialise.rs
+index d3b11b86..c765f4c3 100644
+--- a/crates/tatic/src/jit/specialise.rs
++++ b/crates/tatic/src/jit/specialise.rs
+@@ -93,6 +93,24 @@ pub fn specialise(store: &TermStore, h: Hash, laws: &Laws) -> Specialised {
+             }
+         }
+         let k = count_abs(&s, head).min(args.len());
++        if args[..k].iter().any(|&a| matches!(s.resolve(a), Term::Prim(..))) {
++            if trace.len() == MAX_STEPS {
++                break 'spines;
++            }
++            let redex = args[..k].iter().fold(head, |f, &a| s.app(f, a));
++            let mut contracted = head;
++            for &a in &args[..k] {
++                let Term::Abs(body) = s.resolve(contracted).clone() else { unreachable!() };
++                contracted = instantiate(&mut s, body, a);
++            }
++            let next = replace(&mut s, cur, redex, contracted, &mut HashMap::new());
++            if size(&s, next) > MAX_NODES {
++                break 'spines;
++            }
++            trace.push(Step { kind: Kind::BetaV, redex });
++            cur = next;
++            continue;
++        }
+         for i in 0..k {
+             if trace.len() == MAX_STEPS {
+                 break 'spines;
+@@ -365,10 +383,17 @@ fn reducible(s: &TermStore, spine: Hash, memos: &mut Memos) -> bool {
+             let (n, under) = occurrences(s, body, param, false, &mut memos.occurrences);
+             !has_free(s, a, 0, &mut memos.has_free) || n == 0 || (n == 1 && !under)
+         }
++        Term::Prim(..) if !SPIKE_OFF.load(std::sync::atomic::Ordering::Relaxed) && crate::verify::spec_check::spike_tree(s, a) => {
++            let param = (k - 1 - i) as u32;
++            let (n, under) = occurrences(s, body, param, false, &mut memos.occurrences);
++            n == 1 && !under && crate::verify::spec_check::spike_reaches(s, body, param, &mut HashMap::new())
++        }
+         _ => false,
+     })
+ }
+ 
++pub(crate) static SPIKE_OFF: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
++
+ fn has_free(s: &TermStore, t: Hash, depth: u32, memo: &mut HashMap<(Hash, u32), bool>) -> bool {
+     if let Some(&r) = memo.get(&(t, depth)) {
+         return r;
+diff --git a/crates/tatic/src/verify/spec_check.rs b/crates/tatic/src/verify/spec_check.rs
+index f19b4756..f3b48682 100644
+--- a/crates/tatic/src/verify/spec_check.rs
++++ b/crates/tatic/src/verify/spec_check.rs
+@@ -273,16 +273,66 @@ pub fn check(store: &TermStore, h: Hash, trace: &[Step], claimed: Hash, laws: &L
+ /// The βv contraction of `App(Abs(body), value)` to `body[0 := value]`, or why `redex` is not that shape. A `Var`
+ /// argument is bound, since the source is closed, and so a value.
+ fn beta_v(s: &mut TermStore, redex: Hash) -> Result<Hash, &'static str> {
+-    let &Term::App(f, a) = s.resolve(redex) else {
++    // SPIKE: the redex is a spine `App^m(Abs^m b, a1 .. am)`; an argument is a value, or an operator tree that fails
++    // only by `TypeError` whose variable `b` evaluates first on every path, after such trees and values only.
++    let (mut head, mut args) = (redex, Vec::new());
++    while let &Term::App(f, a) = s.resolve(head) {
++        args.push(a);
++        head = f;
++    }
++    args.reverse();
++    if args.is_empty() {
+         return Err("redex is not an application");
+-    };
+-    let &Term::Abs(body) = s.resolve(f) else {
+-        return Err("redex head is not a lambda");
+-    };
+-    if !is_value(s, a) {
+-        return Err("redex argument is not a value");
+     }
+-    Ok(beta(s, body, a))
++    let mut b = head;
++    for _ in 0..args.len() {
++        let &Term::Abs(body) = s.resolve(b) else {
++            return Err("redex head is not a lambda");
++        };
++        b = body;
++    }
++    let m = args.len();
++    for (i, &a) in args.iter().enumerate() {
++        if !is_value(s, a) && !(spike_tree(s, a) && spike_reaches(s, b, (m - 1 - i) as u32, &mut HashMap::new())) {
++            return Err("redex argument is not a value");
++        }
++    }
++    let mut t = head;
++    for &a in &args {
++        let &Term::Abs(body) = s.resolve(t) else { unreachable!() };
++        t = beta(s, body, a);
++    }
++    Ok(t)
++}
++
++/// SPIKE: an operator tree with no `div` or `mod`, over variables and literals: it ends, and fails only by `TypeError`.
++pub(crate) fn spike_tree(s: &TermStore, t: Hash) -> bool {
++    match *s.resolve(t) {
++        Term::Var(_) | Term::Lit(_) => true,
++        Term::Prim(op, a, b) => !matches!(op.name(), "div" | "mod") && spike_tree(s, a) && spike_tree(s, b),
++        _ => false,
++    }
++}
++
++/// SPIKE: `Var(d)` is evaluated in `t` on every path, and only values and `spike_tree`s are evaluated before it.
++pub(crate) fn spike_reaches(s: &TermStore, t: Hash, d: u32, memo: &mut HashMap<(Hash, u32), bool>) -> bool {
++    if let Some(&r) = memo.get(&(t, d)) {
++        return r;
++    }
++    let safe = |s: &TermStore, t: Hash| is_value(s, t) || spike_tree(s, t);
++    let r = match *s.resolve(t) {
++        Term::Var(i) => i == d,
++        Term::Prim(_, a, b) => spike_reaches(s, a, d, memo) || (safe(s, a) && spike_reaches(s, b, d, memo)),
++        Term::If(c, ..) => spike_reaches(s, c, d, memo),
++        Term::App(f, a) => {
++            spike_reaches(s, f, d, memo)
++                || (safe(s, f)
++                    && (spike_reaches(s, a, d, memo) || (safe(s, a) && matches!(*s.resolve(f), Term::Abs(body) if spike_reaches(s, body, d + 1, memo)))))
++        }
++        _ => false,
++    };
++    memo.insert((t, d), r);
++    r
+ }
+ 
+ /// A value: a `Var` (bound, since the source is closed), a `Lit`, an `Abs` or a `Rec`.

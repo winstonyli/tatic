@@ -1,0 +1,24 @@
+diff --git a/crates/tatic-wasm/src/machine/sim/tests.rs b/crates/tatic-wasm/src/machine/sim/tests.rs
+index 83748565..aa583c97 100644
+--- a/crates/tatic-wasm/src/machine/sim/tests.rs
++++ b/crates/tatic-wasm/src/machine/sim/tests.rs
+@@ -812,3 +812,19 @@ fn prove_work_grows_linearly_in_the_layers_of_diamonds() {
+     // linear: w6 - w4 is about w4 - w2; exponential: it is about four times as large
+     assert!(w6 - w4 < 2 * (w4 - w2), "work of 2, 4, 6 layers: {w2}, {w4}, {w6}");
+ }
++
++/// Probe: `\a b. (a + b) * (a + b)` with the sum held once in a scratch slot, against the source that repeats it.
++#[test]
++fn probe_a_held_word_against_a_repeated_term() {
++    let sum = || Box::new(prim("add", Box::new(Param(0)), Box::new(Param(1))));
++    let held = vec![Ins::get(0), Ins::get(1), Ins::row("add"), Ins::set(2), Ins::get(2), Ins::get(2), Ins::row("mul")];
++    let twice = vec![Ins::get(0), Ins::get(1), Ins::row("add"), Ins::get(0), Ins::get(1), Ins::row("add"), Ins::row("mul")];
++    let wrong = vec![Ins::get(0), Ins::get(1), Ins::row("add"), Ins::set(2), Ins::get(2), Ins::get(1), Ins::row("mul")];
++    for n in [8, 64] {
++        for (name, code) in [("held", &held), ("twice", &twice), ("wrong", &wrong)] {
++            let t = std::time::Instant::now();
++            let r = run(n, &(name, 2, code.clone(), prim("mul", sum(), sum())));
++            println!("PROBE n={n} {name}: {r:?} in {:?}", t.elapsed());
++        }
++    }
++}
