@@ -53,11 +53,6 @@ pub fn shuffled(laws: Vec<(Term, Term)>, salt: usize) -> Vec<(Term, Term)> {
     keyed.into_iter().map(|(_, law)| law).collect()
 }
 
-/// The law-sequence variable `k` from `env` as a number, as `Setup::or` reads one (`job::parsed`).
-pub fn num(env: &dyn Fn(&str) -> Option<String>, k: &str, d: usize) -> usize {
-    crate::job::parsed(k, env(k).as_deref(), d)
-}
-
 /// Laws as the `lhs = rhs` lines `read_laws` reads.
 pub fn laws_text(laws: &[(String, Term, Term)]) -> String {
     laws.iter().map(|(_, a, b)| format!("{} = {}\n", a.show(), b.show())).collect()

@@ -84,8 +84,7 @@ fn extra_slices_refuse_a_pool_that_does_not_fit() {
 /// `lhs = rhs` lines for `RULEMINER_LAWFILE`/`CHECK_LAWFILE`, and returns the variable that passes them. The sequence is
 /// built once per process and salt (`stream_sequence`), where children would each rebuild it.
 pub(super) fn write_laws(setup: &Setup, env: &[(String, String)], path: &Path, var: &str) -> (String, String) {
-    let get = |k: &str| env.iter().rev().find(|(kk, _)| kk == k).map_or_else(|| setup.var(k).map(str::to_owned), |(_, v)| Some(v.clone()));
-    let laws: Vec<(String, Term, Term)> = window(&get).into_iter().map(|(a, b)| (String::new(), a, b)).collect();
+    let laws: Vec<(String, Term, Term)> = window(&|k| child_var(setup, env, k)).into_iter().map(|(a, b)| (String::new(), a, b)).collect();
     std::fs::write(path, laws_text(&laws)).unwrap();
     (var.to_string(), path.display().to_string())
 }
@@ -94,30 +93,44 @@ pub(super) fn write_laws(setup: &Setup, env: &[(String, String)], path: &Path, v
 /// `stream_sequence(RULEMINER_SHUFFLE)` (spec §9, plan R1), with `LT_ON_TOP=1` the `lt` streams' share after it
 /// (`streams::served_window`).
 fn window(get: &dyn Fn(&str) -> Option<String>) -> Vec<(Term, Term)> {
-    let n = |k, d| num(get, k, d);
+    let n = |k, d: usize| crate::job::parsed(k, get(k).as_deref(), d);
     crate::streams::served_window(n("RULEMINER_SHUFFLE", 0), n("RULEMINER_PHASE", 0), n("RULEMINER_SKIP", 0), n("RULEMINER_LAWS", 250), n("LT_ON_TOP", 0) == 1)
 }
 
-/// `cfg`'s value of the child variable `k`: its `env`, then this process's, as `run_loop`'s children read it.
-fn cfg_var(cfg: &LoopCfg, k: &str) -> Option<String> {
-    cfg.env.iter().rev().find(|(kk, _)| kk == k).map_or_else(|| Setup::process().var(k).map(str::to_owned), |(_, v)| Some(v.clone()))
+/// The value of the child variable `k`: the child's own `pairs` (the last wins), then the driver's `setup`, as a child
+/// reads it.
+fn child_var(setup: &Setup, pairs: &[(String, String)], k: &str) -> Option<String> {
+    pairs.iter().rev().find(|(kk, _)| kk == k).map_or_else(|| setup.var(k).map(str::to_owned), |(_, v)| Some(v.clone()))
 }
 
 /// The laws a child of `cfg` takes at phase `phase`: `laws` of them from `skip`, through the variables `run_loop` gives its
 /// children.
-fn window_laws(cfg: &LoopCfg, phase: usize, skip: usize, laws: usize) -> Vec<(Term, Term)> {
+fn window_laws(setup: &Setup, cfg: &LoopCfg, phase: usize, skip: usize, laws: usize) -> Vec<(Term, Term)> {
     let env = |k: &str| match k {
         "RULEMINER_PHASE" => Some(phase.to_string()),
         "RULEMINER_SKIP" => Some(skip.to_string()),
         "RULEMINER_LAWS" => Some(laws.to_string()),
-        _ => cfg_var(cfg, k),
+        _ => child_var(setup, &cfg.env, k),
     };
     window(&env)
 }
 
 /// The laws `cfg`'s loop serves, and its mines mine: its K batches of B from OFFSET.
-fn served_laws(cfg: &LoopCfg) -> Vec<(Term, Term)> {
-    window_laws(cfg, cfg.sphase, cfg.offset, cfg.b * cfg.k)
+fn served_laws(setup: &Setup, cfg: &LoopCfg) -> Vec<(Term, Term)> {
+    window_laws(setup, cfg, cfg.sphase, cfg.offset, cfg.b * cfg.k)
+}
+
+/// A loop's served laws read a variable the loop's own env does not set from the driver's `Setup`, as its children do,
+/// and a loop's own value wins over the `Setup`'s.
+#[test]
+fn served_laws_read_the_drivers_setup() {
+    let cfg = |env: Vec<(String, String)>| LoopCfg { sphase: 1, b: 2, k: 2, env, ..Default::default() };
+    let shuffle = |v: &str| vec![("RULEMINER_SHUFFLE".to_string(), v.to_string())];
+    let set = Setup::with_env(shuffle("1"));
+    let (plain, own) = (served_laws(&Setup::with_env(vec![]), &cfg(vec![])), served_laws(&Setup::with_env(vec![]), &cfg(shuffle("1"))));
+    assert!(plain != own, "the shuffle changes the window");
+    assert!(served_laws(&set, &cfg(vec![])) == own, "the Setup's shuffle reaches the window");
+    assert!(served_laws(&set, &cfg(shuffle("0"))) == plain, "the loop's own shuffle wins");
 }
 
 pub(super) fn law_text((a, b): &(Term, Term)) -> String {
@@ -176,11 +189,12 @@ fn take_kept(seq: &crate::streams::LazySeq, keep: &dyn Fn(&(Term, Term)) -> bool
 pub(super) fn scope_extras(setup: &Setup, scope: &mut [LoopCfg]) -> Result<(), String> {
     use crate::classes::{held_laws, HELD_BANDS};
     let c = scope[0].clone();
-    let shuffle = num(&|k| cfg_var(&c, k), "RULEMINER_SHUFFLE", 0);
+    let var = |k| child_var(setup, &c.env, k);
+    let shuffle: usize = crate::job::parsed("RULEMINER_SHUFFLE", var("RULEMINER_SHUFFLE").as_deref(), 0);
     let salt = shuffle + 1000 * setup.or("GEN_DRAW", 0usize);
     let plan = crate::miner::ExtrasPlan::from_vars(setup, EXTRAS_N)?;
     let deep = extras_sequence(&plan, salt, shuffle);
-    let served: Vec<(Term, Term)> = scope.iter().flat_map(served_laws).collect();
+    let served: Vec<(Term, Term)> = scope.iter().flat_map(|c| served_laws(setup, c)).collect();
     let held: Vec<(Term, Term)> = HELD_BANDS.into_iter().flat_map(held_laws).chain(crate::held_lt::held_lt_laws()).collect();
     let (n, pool, mines) = (plan.n, plan.pool, c.mines.len());
     let keep = filter(&served, &held);
@@ -195,11 +209,11 @@ pub(super) fn scope_extras(setup: &Setup, scope: &mut [LoopCfg]) -> Result<(), S
     };
     let mut at = short(&laws, per_mine, "", &deep)?;
     // `LT_ON_TOP=1`: each mine's slice, then its `lt_share` of the `lt` streams' own deep sequence, filtered alike
-    if num(&|k| cfg_var(&c, k), "LT_ON_TOP", 0) == 1 && per_mine > 0 {
+    if crate::job::parsed("LT_ON_TOP", var("LT_ON_TOP").as_deref(), 0usize) == 1 && per_mine > 0 {
         if plan.by.is_some() {
             return Err("LT_ON_TOP: the lt share is added to each mine's laws, so it needs EXTRAS_SELECT unset".into());
         }
-        let m = crate::streams::lt_extras(&|k| cfg_var(&c, k), per_mine);
+        let m = crate::streams::lt_extras(var("LT_EXTRAS_N").as_deref(), per_mine);
         let deep_lt = &crate::streams::stream_sequences_over(&crate::streams::lt_stream_sets(), salt, &[crate::classes::held_levels(HELD_BANDS.into_iter().max().unwrap())])[0];
         let lt = take_kept(deep_lt, &keep, scope.len() * mines * m);
         let lt_at = short(&lt, m, "lt ", deep_lt)?;
@@ -271,7 +285,7 @@ fn the_lazy_streams_serve_what_the_eager_ones_do() {
         let want = 3 * mines * per;
         let base: Vec<(Term, Term)> = deep_seq.iter().filter(|l| keep(l)).take(want).copied().collect();
         let (expect, block) = if lt {
-            let m = lt_extras(&|_| None, per);
+            let m = lt_extras(None, per);
             let lt_seq: Vec<(Term, Term)> = eager(&lt_stream_sets(), salt, deep).into_iter().filter(|l| keep(l)).take(3 * mines * m).collect();
             let all = (0..3 * mines).flat_map(|j| base[j * per..(j + 1) * per].iter().chain(&lt_seq[j * m..(j + 1) * m])).copied().collect();
             (all, per + m)

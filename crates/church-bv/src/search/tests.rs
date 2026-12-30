@@ -42,12 +42,6 @@ pub fn shuffled_orders_by_the_fnv_of_the_law_text() {
     }
 }
 
-#[test]
-#[should_panic(expected = "RULEMINER_LAWS=25O")]
-fn num_stops_at_an_unparsable_value() {
-    num(&|_| Some("25O".to_string()), "RULEMINER_LAWS", 250);
-}
-
 /// Laws written as a law file (`driver::extras::write_laws`) and read back (`read_named_laws`) are the same laws, names included:
 /// the equal pairs of the binary operators over `leaves3`, at width 4.
 #[test]

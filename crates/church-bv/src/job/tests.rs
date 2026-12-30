@@ -9,6 +9,13 @@ fn or_reads_a_number_or_its_default_and_stops_at_a_typo() {
     assert!(msg.contains("BAD=1O"), "{msg}");
 }
 
+/// A value read outside `Setup` (a child's own pair, `driver::extras`) stops the run at a typo too.
+#[test]
+#[should_panic(expected = "RULEMINER_LAWS=25O")]
+fn parsed_stops_at_an_unparsable_value() {
+    parsed("RULEMINER_LAWS", Some("25O"), 250usize);
+}
+
 /// `<exe>.env` is read when the exe is started by its 8.3 short path, as the ablations driver starts it. `current_exe`
 /// then names the short file (`B_PROM~1.EXE`), whose `.env` does not exist: every B arm of the driver's ablations ran
 /// unablated until 2026-10-24 (docs/tier-cycle/, "Ablations of the class table").
