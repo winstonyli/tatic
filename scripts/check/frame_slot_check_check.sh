@@ -3,10 +3,10 @@
 # pattern naming both, in either order, test files included (throwaway git repo).
 . "$(dirname "$0")/lib.sh"; repo frame_slot_check.sh
 mkdir -p crates/tatic-wasm/src/machine crates/tatic/tests
-printf 'fn f() { let _ = ["local.get", "local.set"]; let _ = Ins::Row { name: "local.get", operand: 0 }; }\n' > crates/tatic-wasm/src/ops.rs
+printf 'fn f() { let _ = ["local.get", "local.set"]; let _ = (Ins::get(0), Ins::set(0)); }\n' > crates/tatic-wasm/src/ops.rs
 git add -A && git commit -qm x
-want "a list and a builder pass" 0 'ok'
-printf 'fn f(i: &Ins) { if let Ins::Row { name: "local.get" | "local.set", .. } = i {} }\n' > crates/tatic-wasm/src/machine.rs; git add -A
+want "a list and the two builders pass" 0 'ok'
+printf 'fn f(n: &str) -> bool { match n { "local.get" | "local.set" => true, _ => false } }\n' > crates/tatic-wasm/src/machine.rs; git add -A
 want "a pattern of both fails" 1 'crates/tatic-wasm/src/machine.rs:1'
 git rm -qf crates/tatic-wasm/src/machine.rs
 printf 'fn f(n: &str) -> bool { matches!(n, "local.set"|"local.get") }\n' > crates/tatic/tests/t.rs; git add -A

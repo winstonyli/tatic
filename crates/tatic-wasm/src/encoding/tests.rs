@@ -85,10 +85,7 @@ pub fn eq_bv_computes_on_literals() {
     }
 }
 
-// ---- Conjecture miner (design note 2026-10-01-search-execution-blend-design.md, sections 7-9).
-// Terms over x, y (and z) are *run* on every tuple of n-bit literals by the kernel (`normalize`); terms with
-// the same results are conjectured equal; each conjecture is then *checked*: by the matching library
-// generator, or by a generic builder (`bitwise_law`) that has no template for the particular lemma.
+// ---- `rem_s` and `div_s` against Rust reference implementations.
 
 /// `Op::RemS` on literals against Rust's `wrapping_rem` (and `x % 0 = x`, which `eval` rejects and wasm traps on).
 fn rem_ref(n: usize, a: u128, b: u128) -> u128 {

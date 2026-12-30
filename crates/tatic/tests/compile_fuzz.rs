@@ -10,7 +10,7 @@
 //! before it is used where an `Int` is expected -- see `gen_closure_block`), so a mismatch here is a real divergence
 //! between the readings, not an artifact.
 //!
-//! Deterministic (a tiny splitmix64 PRNG, no new dependency) and seed-scanned rather than reliant on one lucky draw --
+//! Deterministic (`tatic_rng::SplitMix64`) and seed-scanned rather than reliant on one lucky draw --
 //! a failure prints the seed and argument trial that triggered it, enough to reproduce.
 //!
 //! A second test, `compile_rejects_out_of_scope_terms_cleanly`, checks the complementary property: a term deliberately

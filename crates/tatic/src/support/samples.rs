@@ -123,8 +123,8 @@ pub fn twice_inc_5(s: &mut TermStore) -> Hash {
 }
 
 /// A capturing closure, created and directly called
-/// (`mk_clo_h`/`Env_n`/`build_env_expr`), unlike `twice_inc_5`'s
-/// non-capturing one (`combinator_value`).
+/// (its environment is `jit/compile.rs#build_env`'s), unlike `twice_inc_5`'s
+/// non-capturing one.
 pub fn a_capturing_closure_call(s: &mut TermStore) -> Hash {
     source(s, "(lam (x) (let (y 5) (add x y)))")
 }

@@ -112,7 +112,7 @@ mod stdio {
     }
 }
 
-/// The tests a worker runs as tasks.
+/// The task a worker runs for a sweep child's name (`None`: no such task).
 fn task_fn(name: &str) -> Option<fn(&Arc<Setup>)> {
     Some(match name {
         "search::rule_miner" => crate::miner::run,

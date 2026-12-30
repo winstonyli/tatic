@@ -26,8 +26,8 @@ use crate::lang::term::{Hash, TermStore};
 /// re-derives: `compile::try_compile` only ever calls it on a checked
 /// module, and termination relies on the acyclicity `check_acyclic`
 /// establishes (an unchecked cyclic module can recurse forever instead of
-/// returning `None`). Fields `check` also verifies -- `saturation`,
-/// `env_len`, a `Read`'s `supplied` -- are taken as given here too. The
+/// returning `None`). Fields `check` also verifies -- the arity of each call,
+/// `env_len`, a `Read`'s range -- are taken as given here too. The
 /// `None` returns above exist only as defense in depth, in case this is
 /// ever called on an unchecked module; they are not a substitute for
 /// `check` and do not make this function independent of it.

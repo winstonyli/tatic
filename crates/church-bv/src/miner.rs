@@ -64,7 +64,7 @@ fn cover(job: &mut Job, laws: &Laws, cfg: &MinerConfig, base: &[(Term, Term)], c
     println!("RULEMINER {} applicable candidates (cap {}, {} a group on top, {on_top} naming a word on top)", cands.len(), cfg.candidates, cfg.top_candidates);
     // each candidate is proved independently, on `RULEMINER_THREADS` workers; the proving reads the base rules of
     // this thread, so the workers copy them. `RULEMINER_FAST` scores without rule proofs (`shared_lemma`), so there only a
-    // round's winner is proved (`proved_lazily`), and an unprovable one gives way to the next best
+    // round's winner is proved (`Rounds`), and an unprovable one gives way to the next best
     let rules = job.rules().mined().to_vec();
     let prover = Prover { rules, n: laws.n };
     let provable: Vec<(Term, Term)> = if cfg.fast { cands.clone() } else { prover.filter(job, &cands, cfg.threads).into_iter().map(|i| cands[i]).collect() };

@@ -13,10 +13,14 @@ cargo clippy --workspace --all-targets
 cargo test --release --test compile_fuzz --test syntax_fuzz
 cargo test --release -p tatic-kernel --test kernel_fuzz --test kernel_soundness_fuzz
 cargo test --release --lib ir_fuzz -- --ignored
-cargo test --release -p tatic-wasm --lib a_large_check -- --ignored
+cargo test --release -p church-bv --lib a_large_check -- --ignored
 cargo bench
 cargo run --release
 ```
+
+The `a_large_check` line names a package and a test: a filter that matches no test still exits 0 (it did, after the
+test moved from `tatic-wasm` to `church-bv`), and no guard can see that without a build. After moving a test, run its
+line and read the count.
 
 `cargo bench` is in that list deliberately. It used to be left out on the
 reasoning that `--all-targets` already builds the benchmarks — which it

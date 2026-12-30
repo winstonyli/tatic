@@ -238,7 +238,7 @@ impl InferCache {
 /// shrinking back via `truncate` on the way out. A plain `Vec<Expr>` would
 /// make each of those binder-entry sites pay an O(current length) clone --
 /// negligible for a shallow context, but this kernel's own deeply-recursive
-/// callers (`eval_dyn`'s per-instance proof search in particular) can
+/// callers can
 /// legitimately build up nontrivial context depth, turning that into
 /// O(depth^2) total work across one recursive descent. `im::Vector` gives
 /// the same by-value, append/truncate-at-the-end API `Ctx`'s callers
@@ -352,11 +352,11 @@ impl Checker<'_> {
     /// arms' locals don't sit in `infer`'s frame on every *other* shape.
     ///
     /// This, and every other `#[inline(never)]` extraction in this module,
-    /// was once load-bearing: `eval_dyn`'s per-instance proof search ran
+    /// was once load-bearing: a per-instance proof search (since deleted) ran
     /// close to a native-stack budget tuned in a debug test thread, and
     /// inlining these arms back into `infer` measurably shrank its margin
     /// and overflowed a deep-recursion test. Every traversal here, and
-    /// `eval_dyn`, now runs through [`grow`] (`docs/related-work/` 31, 32), so
+    /// proof search, now runs through [`grow`] (`docs/related-work/` 31, 32), so
     /// frame size only decides how soon a deep walk moves to a new stack
     /// segment. They are kept because smaller hot frames cost nothing, not
     /// because anything depends on them.

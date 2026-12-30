@@ -252,7 +252,7 @@ fn mutate(n: &mut Node, variant: usize, combinators: &[Func]) -> bool {
             _ => false,
         },
         // Slot 0 is always the capturing scope's highest-indexed
-        // variable (see the corpus note in task-3-report.md), so
+        // variable, so
         // shifting it *up* never has headroom. Slot 0 shifting *down*
         // (variant 7) still exercises the "down" direction fine; the
         // "up" direction (variant 6) instead shifts the *last* slot,
