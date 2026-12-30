@@ -471,33 +471,6 @@ pub fn permutative_rules_are_admitted_and_oriented_by_instance() {
     assert!(!rule_permutative(&t("sub(sub(x, y), z)"), &t("sub(x, add(y, z))")), "reassociation is oriented by the tie-break instead");
 }
 
-/// Debug aid: the normal forms of both sides of the laws in `NF_LAWS` (`lhs = rhs` per line) under the built-in rules plus
-/// the `lhs -> rhs` rules in `NF_RULES`, three variables, width 4.
-#[test]
-#[ignore]
-pub fn normal_forms() {
-    let job = &mut Job::new(Setup::process());
-    tatic_kernel::scoped(|| {
-        let rules: Vec<(Term, Term)> = parse_rules(&std::fs::read_to_string(job.setup().var("NF_RULES").unwrap_or_default()).unwrap_or_default());
-        let rules = job.rules().with_mined(job.setup(), rules).tracing(job.setup().flag("NF_TRACE", false));
-        job.with_rules(rules, |job| {
-            let (n, k) = (4, 3);
-            for line in std::fs::read_to_string(job.setup().var("NF_LAWS").unwrap()).unwrap().lines().filter(|l| l.contains(" = ")) {
-                let (a, b) = line.split_once(" = ").unwrap();
-                let (a, b) = (parse_term(a), parse_term(b));
-                // each side with its own budget, as in `rewrite_law`; `steps` is what each used (200 or more: it used the budget up)
-                let mut side = |t: &Term| {
-                    let (nf, spent) = job.measured(LAW_STEPS, |job| rewrite(job, t, n, k).0);
-                    (nf, spent.steps)
-                };
-                let ((na, sa), (nb, sb)) = (side(&a), side(&b));
-                let carries = |t: &Term| Machine::parse(t).map_or(0, |m| m.carries());
-                println!("NF {} | {} {} carries {}/{} steps {sa}/{sb}", na.show(), nb.show(), if na == nb { "SAME" } else { "DIFF" }, carries(&na), carries(&nb));
-            }
-        })
-    })
-}
-
 /// A shift of a bitwise not distributes over xor (`subnot` makes the not an xor, then `shrdistxor`), so both sides reach the
 /// same xor of shifted atoms without a whole-term machine proof.
 #[test]
@@ -581,40 +554,6 @@ pub fn proposal_credit(job: &mut Job, rules: &[(Term, Term)], kv: usize, held: &
         users.push(uses.len());
     }
     (gains, users, credit)
-}
-
-/// Credit for the proposals in `CREDIT_LAWS` (`lhs = rhs` lines) from the library `CHECK_RULES` mined on them, against the held-out
-/// laws of `CHECK_LAWFILE`. Prints a `CREDIT rule` line per rule (held-out gain,
-/// users) and a `CREDIT total` line; `CREDIT_OUT` saves `credit<TAB>law` per proposal.
-#[test]
-#[ignore]
-pub fn proposal_credit_report() {
-    let job = &mut Job::new(Setup::process());
-    tatic_kernel::scoped(|| {
-        let (installed, rules, kv, laws) = check_laws(job);
-        job.with_rules(installed.counting(true), |job| {
-            let held: Vec<(Term, Term)> = laws.into_iter().map(|(_, a, b)| (a, b)).collect();
-            let props = read_laws(&job.setup().var("CREDIT_LAWS").unwrap());
-            let (gains, users, credit) = proposal_credit(job, &rules, kv, &held, &props);
-            for (i, (l, r)) in rules.iter().enumerate() {
-                println!("CREDIT rule {} -> {}: held-out gain {}, used by {} proposals", l.show(), r.show(), gains[i], users[i]);
-            }
-            let m0 = job.with_mined(vec![], |job| held.iter().filter(|(a, b)| law_cost(job, kv, a, b).hard()).count());
-            let m1 = held.iter().filter(|(a, b)| law_cost(job, kv, a, b).hard()).count();
-            let credited = credit.iter().filter(|c| **c != 0.0).count();
-            println!(
-                "CREDIT total: held-out M {m0} -> {m1} (gain {}), sum of rule gains {}, attributed {:.1}, {credited} of {} proposals credited",
-                m0 as i64 - m1 as i64,
-                gains.iter().sum::<i64>(),
-                credit.iter().sum::<f64>(),
-                props.len()
-            );
-            if let Some(out) = job.setup().var("CREDIT_OUT") {
-                let text: String = props.iter().zip(&credit).map(|((a, b), c)| format!("{c:.3}\t{} = {}\n", a.show(), b.show())).collect();
-                std::fs::write(out, text).unwrap();
-            }
-        })
-    })
 }
 
 /// A rule's credit goes to the proposal that needs it, in proportion to its held-out gain.

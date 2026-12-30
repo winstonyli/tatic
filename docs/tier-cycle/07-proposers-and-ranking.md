@@ -72,7 +72,7 @@ salt-1 sbo3 stream file gives 94 -> 19 (gain 75), matching the table above. It c
 grades batches, not single proposals. Since 2026-10-11 it mines on serving's 200-step budget (it had kept the miner's old 40) with
 no round cap; on a 30-law salt-1 sbo3 file both budgets mine the same 16 rules (held-out M 92 -> 61).
 
-**Per-proposal credit.** `search::proposal_credit` (report test `proposal_credit_report`, env on the test). A rule's held-out gain is how
+**Per-proposal credit.** `search::proposal_credit` (report test `proposal_credit_report`, env on the test; deleted in this cleanup's PB1 commit). A rule's held-out gain is how
 many more held-out laws are hard without it. A proposal *uses* a rule when it is cheap with the library but hard without that rule.
 Each rule's gain is split evenly over its users. The cost is two passes per rule over the held-out window and the batch, seconds in
 all, with no re-mining. Salt-1 libraries from the band-mining run, held-out windows as there (after the pool dedup, so M differs a

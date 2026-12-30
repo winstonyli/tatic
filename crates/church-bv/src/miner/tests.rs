@@ -22,12 +22,12 @@ fn a_round_never_offers_a_chosen_rival() {
 }
 
 #[test]
-fn a_provers_rules_ignore_the_callers_switches() {
+fn a_provers_rules_ignore_the_callers_score_only() {
     let prover = Prover { rules: vec![], n: 4 };
     let job = &mut Job::new(Setup::process());
-    let counting = job.rules().counting(true).tracing(true);
+    let counting = job.rules().counting(true);
     let installed = job.with_rules(counting, |job| prover.install(job.setup()));
-    assert!(installed.is(&installed.counting(false).tracing(false)), "a prover proves with both switches off");
+    assert!(installed.is(&installed.counting(false)), "a prover proves with the switch off");
 }
 
 /// The pool route looks patterns up over three variables, `lt` roots too: a pattern's group is the pool's terms equal to it on

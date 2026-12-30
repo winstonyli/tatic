@@ -8,7 +8,7 @@ pub(super) struct Prover {
 }
 
 impl Prover {
-    /// `rules` as the run-time rules, with both switches off whatever the caller has on.
+    /// `rules` as the run-time rules, with the switch off whatever the caller has on.
     pub(super) fn install(&self, setup: &Setup) -> Rules {
         Rules::new(setup, self.rules.clone())
     }

@@ -1,6 +1,6 @@
 use super::*;
 
-/// What a job rewrites with (`Job::rules`, replaced only through `Job::with_rules`): the rule table and two switches.
+/// What a job rewrites with (`Job::rules`, replaced only through `Job::with_rules`): the rule table and a switch.
 /// Values, cheap to copy: the table is shared.
 #[derive(Clone)]
 pub struct Rules {
@@ -10,25 +10,23 @@ pub struct Rules {
     /// `RULEMINER_FAST=1` or when the caller asks, and by tests that count. `prove_eq` then takes a machine fallback when a
     /// few tuples agree, without searching for its carry encoding, so a plan made under it may not compile.
     pub(super) score_only: bool,
-    /// Print every rule application (the `normal_forms` debug test's `NF_TRACE`).
-    trace_rules: bool,
 }
 
 impl Rules {
     /// The built-in rules of `setup` and the run-time rules `mined`, most specific first: larger left sides first, ties by
     /// text. `rule_step` applies the first rule that matches, so a library's order would otherwise change its normal forms:
     /// the same pooled library served in six orders gave total M 47-62 on add3 (docs/tier-cycle/, "Rule order"). Any
-    /// order of the same rules now serves identically. Both switches off.
+    /// order of the same rules now serves identically. The switch is off.
     pub fn new(setup: &Setup, mined: Vec<(Term, Term)>) -> Rules {
-        Rules { table: Rc::new(RuleTable::sorted(setup, mined)), score_only: false, trace_rules: false }
+        Rules { table: Rc::new(RuleTable::sorted(setup, mined)), score_only: false }
     }
 
-    /// These rules with the run-time rules `mined` instead; the switches stay.
+    /// These rules with the run-time rules `mined` instead; the switch stays.
     pub fn with_mined(&self, setup: &Setup, mined: Vec<(Term, Term)>) -> Rules {
         Rules { table: Rc::new(RuleTable::sorted(setup, mined)), ..self.clone() }
     }
 
-    /// These rules with `rule` added to the run-time rules (`RuleTable::plus`); the switches stay.
+    /// These rules with `rule` added to the run-time rules (`RuleTable::plus`); the switch stays.
     pub fn plus(&self, setup: &Setup, rule: RuleKey) -> Rules {
         Rules { table: Rc::new(self.table.plus(setup, rule)), ..self.clone() }
     }
@@ -36,12 +34,6 @@ impl Rules {
     /// These rules, counting only (`score_only`) or not.
     pub fn counting(&self, on: bool) -> Rules {
         Rules { score_only: on, ..self.clone() }
-    }
-
-    /// These rules, printing every rule application or not.
-    #[cfg(test)]
-    pub fn tracing(&self, on: bool) -> Rules {
-        Rules { trace_rules: on, ..self.clone() }
     }
 
     /// The run-time rules, in the order they are tried.
@@ -53,9 +45,9 @@ impl Rules {
         self.score_only
     }
 
-    /// Whether `other` is these same rules: the same table (not an equal copy), and the same switches.
+    /// Whether `other` is these same rules: the same table (not an equal copy), and the same switch.
     pub(crate) fn is(&self, other: &Rules) -> bool {
-        Rc::ptr_eq(&self.table, &other.table) && (self.score_only, self.trace_rules) == (other.score_only, other.trace_rules)
+        Rc::ptr_eq(&self.table, &other.table) && self.score_only == other.score_only
     }
 }
 
@@ -770,9 +762,6 @@ pub fn rule_step(job: &mut Job, t: &Term) -> Option<(Term, PlanRc)> {
     }
     let (i, sub) = first?;
     let r = &all[i];
-    if rules.trace_rules {
-        println!("TRACE {} -> {}   on {}", r.lhs.show(), r.rhs.show(), t.show());
-    }
     job.rw.budget -= 1;
     if job.rw.budget < 0 {
         return None;

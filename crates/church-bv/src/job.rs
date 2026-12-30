@@ -280,7 +280,7 @@ impl Lemmas {
 static NEXT_JOB: AtomicU64 = AtomicU64::new(0);
 
 impl Job {
-    /// A job with the built-in rules of `setup` alone, both switches off.
+    /// A job with the built-in rules of `setup` alone, the switch off.
     pub fn new(setup: Arc<Setup>) -> Job {
         let rules = Rules::new(&setup, vec![]);
         Job { id: NEXT_JOB.fetch_add(1, Relaxed), setup, rules, rw: RewriteState::default(), blocked: vec![], join_store: None, join_cost: JoinCost::default(), join_arena: JoinArena::default(), visit: None, lemmas: Lemmas::default(), table_steps: Default::default() }
@@ -305,7 +305,7 @@ impl Job {
         out
     }
 
-    /// `f` with `mined` in place of the job's mined rules, its switches kept (`with_rules`).
+    /// `f` with `mined` in place of the job's mined rules, its switch kept (`with_rules`).
     #[cfg(test)]
     pub fn with_mined<T>(&mut self, mined: Vec<(Term, Term)>, f: impl FnOnce(&mut Job) -> T) -> T {
         let rules = self.rules.with_mined(&self.setup, mined);

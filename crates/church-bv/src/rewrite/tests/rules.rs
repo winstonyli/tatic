@@ -38,29 +38,6 @@ fn unification_and_overlaps() {
     assert!(!o.iter().any(|&(i, j, _)| (i == 2) != (j == 2)), "lt rules do not overlap sub rules: {o:?}");
 }
 
-/// `OVERLAP_RULES=<rules file>`: prints every overlapping pair of the file's rules and the counts.
-#[test]
-#[ignore]
-fn rule_overlap_report() {
-    let job = &Job::new(Setup::process());
-    let rules = parse_rules(&std::fs::read_to_string(job.setup().var("OVERLAP_RULES").expect("set OVERLAP_RULES=<file>")).unwrap());
-    let o = rule_overlaps(&rules);
-    // a root overlap where one left side is an instance of the other is settled by specific-first order; the rest are not
-    let inst = |a: &Term, b: &Term| match_pat(a, b, &mut vec![None; a.max_var() + 1]);
-    let mut kinds = [0usize; 3];
-    for &(i, j, root) in &o {
-        let (li, lj) = (&rules[i].0, &rules[j].0);
-        let kind = if !root { 0 } else if inst(li, lj) || inst(lj, li) { 1 } else { 2 };
-        kinds[kind] += 1;
-        println!("OVERLAP {} {} -> {}  WITH  {} -> {}", ["inner", "nested", "cross"][kind], li.show(), rules[i].1.show(), lj.show(), rules[j].1.show());
-    }
-    let touched: hashbrown::HashSet<usize> = o.iter().flat_map(|&(i, j, _)| [i, j]).collect();
-    println!(
-        "OVERLAPS {} rules, {} overlapping pairs: {} inner, {} at the root with one left side an instance of the other, {} at the root otherwise; {} rules in some overlap",
-        rules.len(), o.len(), kinds[0], kinds[1], kinds[2], touched.len()
-    );
-}
-
 /// A rule proved inside a rewrite (`proving`) runs with its rule blocked and as a rewriting job of its own: the caller's
 /// budget, trace, fallbacks and blocked rules are as before.
 #[test]
