@@ -535,6 +535,16 @@ pub fn gen_wrong_off_sample(rng: &mut Rng, s: &mut TermStore) -> (Hash, usize, u
 /// included so errors are exercised. There's no `Rec` and every applied
 /// lambda is fresh, so every term terminates.
 pub fn gen_redex_rich(rng: &mut Rng, s: &mut TermStore, scope: u32, fuel: u32) -> Hash {
+    gen_redex_rich_with(rng, s, scope, fuel, &redex_rich_ops())
+}
+
+/// The operators `gen_redex_rich` draws: its draws depend on this list and its order.
+pub fn redex_rich_ops() -> [PrimOp; 6] {
+    ["add", "sub", "mul", "div", "mod", "lt"].map(|n| PrimOp::named(n).unwrap())
+}
+
+/// `gen_redex_rich` drawing its operators from `ops` (`PrimOp::all()` for every row of the operator table).
+pub fn gen_redex_rich_with(rng: &mut Rng, s: &mut TermStore, scope: u32, fuel: u32, ops: &[PrimOp]) -> Hash {
     let leaf = |rng: &mut Rng, s: &mut TermStore| {
         if scope > 0 && rng.below(2) == 0 { s.var(rng.below(scope)) } else { s.lit(rng.i64_range(-3, MAX_LIT)) }
     };
@@ -544,47 +554,47 @@ pub fn gen_redex_rich(rng: &mut Rng, s: &mut TermStore, scope: u32, fuel: u32) -
     match rng.below(8) {
         0 => leaf(rng, s),
         1 => {
-            let op = [PrimOp::named("add").unwrap(), PrimOp::named("sub").unwrap(), PrimOp::named("mul").unwrap(), PrimOp::named("div").unwrap(), PrimOp::named("mod").unwrap(), PrimOp::named("lt").unwrap()][rng.below(6) as usize];
-            let a = gen_redex_rich(rng, s, scope, fuel - 1);
-            let b = gen_redex_rich(rng, s, scope, fuel - 1);
+            let op = ops[rng.below(ops.len() as u32) as usize];
+            let a = gen_redex_rich_with(rng, s, scope, fuel - 1, ops);
+            let b = gen_redex_rich_with(rng, s, scope, fuel - 1, ops);
             s.prim(op, a, b)
         }
         2 => {
-            let c = gen_redex_rich(rng, s, scope, fuel - 1);
-            let t = gen_redex_rich(rng, s, scope, fuel - 1);
-            let e = gen_redex_rich(rng, s, scope, fuel - 1);
+            let c = gen_redex_rich_with(rng, s, scope, fuel - 1, ops);
+            let t = gen_redex_rich_with(rng, s, scope, fuel - 1, ops);
+            let e = gen_redex_rich_with(rng, s, scope, fuel - 1, ops);
             s.if_(c, t, e)
         }
         3 => {
             // (\x. e) v, with v a leaf.
-            let body = gen_redex_rich(rng, s, scope + 1, fuel - 1);
+            let body = gen_redex_rich_with(rng, s, scope + 1, fuel - 1, ops);
             let lam = s.abs(body);
             let v = leaf(rng, s);
             s.app(lam, v)
         }
         4 => {
             // (\x. e) a, with a not necessarily a value.
-            let body = gen_redex_rich(rng, s, scope + 1, fuel - 1);
+            let body = gen_redex_rich_with(rng, s, scope + 1, fuel - 1, ops);
             let lam = s.abs(body);
-            let a = gen_redex_rich(rng, s, scope, fuel - 1);
+            let a = gen_redex_rich_with(rng, s, scope, fuel - 1, ops);
             s.app(lam, a)
         }
         5 => {
             // (\g. g e1 + e2) (\y. e3): a closure argument, called once,
             // possibly capturing. Inside \g, Var(0) is g.
             let g = s.var(0);
-            let e1 = gen_redex_rich(rng, s, scope + 1, fuel - 1);
+            let e1 = gen_redex_rich_with(rng, s, scope + 1, fuel - 1, ops);
             let call = s.app(g, e1);
-            let e2 = gen_redex_rich(rng, s, scope + 1, fuel - 1);
+            let e2 = gen_redex_rich_with(rng, s, scope + 1, fuel - 1, ops);
             let body = s.prim(PrimOp::named("add").unwrap(), call, e2);
             let lam = s.abs(body);
-            let fbody = gen_redex_rich(rng, s, scope + 1, fuel - 1);
+            let fbody = gen_redex_rich_with(rng, s, scope + 1, fuel - 1, ops);
             let f = s.abs(fbody);
             s.app(lam, f)
         }
         6 => {
             // (\a b. e) v1 v2
-            let body = gen_redex_rich(rng, s, scope + 2, fuel - 1);
+            let body = gen_redex_rich_with(rng, s, scope + 2, fuel - 1, ops);
             let inner = s.abs(body);
             let lam = s.abs(inner);
             let (v1, v2) = (leaf(rng, s), leaf(rng, s));
@@ -592,7 +602,7 @@ pub fn gen_redex_rich(rng: &mut Rng, s: &mut TermStore, scope: u32, fuel: u32) -
         }
         _ => {
             // (\a b. e) v1: a partial application, then applied to v2 via a caller.
-            let body = gen_redex_rich(rng, s, scope + 2, fuel - 1);
+            let body = gen_redex_rich_with(rng, s, scope + 2, fuel - 1, ops);
             let inner = s.abs(body);
             let add_like = s.abs(inner);
             let v1 = leaf(rng, s);

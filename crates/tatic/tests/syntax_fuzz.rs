@@ -2,7 +2,7 @@
 //! one text for a term whichever store holds it. Names law: for random names `n` (NAMEs, reserved words, repeats and a
 //! non-NAME), `s = print_named(h, n)` reads back to `h` with names that print `s` again.
 //!
-//! The generator covers every constructor (`Prim` with eight of the operators, `add` to `eq`, `If`, `Abs`, `App`, `Rec` of random
+//! The generator covers every constructor (`Prim` with the eight operators `add` to `eq`, or with every row of the operator table in the `..._drawing_every_operator` tests, `If`, `Abs`, `App`, `Rec` of random
 //! arity), a direct redex `App(Abs b, v)` (printed as a `let`) and a redex applied to a further argument. Every `Var`
 //! is bound, since `print` panics on a free one. Literals range over both signs plus the `i64` extremes.
 //!
@@ -25,8 +25,9 @@ const MAX_DEPTH: u32 = 6;
 const FLOOR: u32 = 1118;
 const FUNCTION_FLOOR: u32 = 263;
 
-fn random_prim_op(rng: &mut Rng) -> PrimOp {
-    ["add", "sub", "mul", "div", "mod", "lt", "le", "eq"].map(|n| PrimOp::named(n).unwrap())[rng.below(8) as usize]
+/// The eight operators the pinned draws of these tests use, in order; `PrimOp::all()` is every row of the table.
+fn first_eight_ops() -> [PrimOp; 8] {
+    ["add", "sub", "mul", "div", "mod", "lt", "le", "eq"].map(|n| PrimOp::named(n).unwrap())
 }
 
 fn gen_leaf(rng: &mut Rng, s: &mut TermStore, scope: u32) -> Hash {
@@ -50,7 +51,7 @@ fn gen_leaf(rng: &mut Rng, s: &mut TermStore, scope: u32) -> Hash {
 /// drawn as a bare redex (5), with the same draws: every application is then a `let` of a literal `lam` and no variable
 /// is ever applied, so evaluation terminates by construction. (Leaving out `rec` alone would not do: arm 3 can build
 /// `((lam (x) (x x)) (lam (x) (x x)))`.) With `calls` on, a seed gives the term it always gave.
-fn gen_term(rng: &mut Rng, s: &mut TermStore, scope: u32, fuel: u32, calls: bool) -> Hash {
+fn gen_term(rng: &mut Rng, s: &mut TermStore, scope: u32, fuel: u32, calls: bool, ops: &[PrimOp]) -> Hash {
     if fuel == 0 || rng.below(3) == 0 {
         return gen_leaf(rng, s, scope);
     }
@@ -58,42 +59,42 @@ fn gen_term(rng: &mut Rng, s: &mut TermStore, scope: u32, fuel: u32, calls: bool
     let arm = rng.below(7);
     match if calls || !matches!(arm, 3 | 4 | 6) { arm } else { 5 } {
         0 => {
-            let op = random_prim_op(rng);
-            let a = gen_term(rng, s, scope, f, calls);
-            let b = gen_term(rng, s, scope, f, calls);
+            let op = ops[rng.below(ops.len() as u32) as usize];
+            let a = gen_term(rng, s, scope, f, calls, ops);
+            let b = gen_term(rng, s, scope, f, calls, ops);
             s.prim(op, a, b)
         }
         1 => {
-            let c = gen_term(rng, s, scope, f, calls);
-            let t = gen_term(rng, s, scope, f, calls);
-            let e = gen_term(rng, s, scope, f, calls);
+            let c = gen_term(rng, s, scope, f, calls, ops);
+            let t = gen_term(rng, s, scope, f, calls, ops);
+            let e = gen_term(rng, s, scope, f, calls, ops);
             s.if_(c, t, e)
         }
         2 => {
-            let body = gen_term(rng, s, scope + 1, f, calls);
+            let body = gen_term(rng, s, scope + 1, f, calls, ops);
             s.abs(body)
         }
         3 => {
-            let func = gen_term(rng, s, scope, f, calls);
-            let arg = gen_term(rng, s, scope, f, calls);
+            let func = gen_term(rng, s, scope, f, calls, ops);
+            let arg = gen_term(rng, s, scope, f, calls, ops);
             s.app(func, arg)
         }
         // a redex (printed as a `let`), bare (5) or applied to one more argument (6)
         arm @ (5 | 6) => {
-            let v = gen_term(rng, s, scope, f, calls);
-            let b = gen_term(rng, s, scope + 1, f, calls);
+            let v = gen_term(rng, s, scope, f, calls, ops);
+            let b = gen_term(rng, s, scope + 1, f, calls, ops);
             let lam = s.abs(b);
             let redex = s.app(lam, v);
             if arm == 5 {
                 redex
             } else {
-                let arg = gen_term(rng, s, scope, f, calls);
+                let arg = gen_term(rng, s, scope, f, calls, ops);
                 s.app(redex, arg)
             }
         }
         4 => {
             let arity = rng.below(3);
-            let body = gen_term(rng, s, scope + arity + 1, f, calls); // +1 self, +arity params
+            let body = gen_term(rng, s, scope + arity + 1, f, calls, ops); // +1 self, +arity params
             let mut inner = body;
             for _ in 0..arity {
                 inner = s.abs(inner);
@@ -111,11 +112,21 @@ fn random_names(rng: &mut Rng) -> Names {
 
 #[test]
 fn syntax_round_trips_random_terms() {
+    round_trips(&first_eight_ops());
+}
+
+/// The same law with every row of the operator table drawn, so every operator's name reads and prints back.
+#[test]
+fn syntax_round_trips_random_terms_drawing_every_operator() {
+    round_trips(&PrimOp::all());
+}
+
+fn round_trips(ops: &[PrimOp]) {
     const SEEDS: u64 = 3000;
     for seed in 0..SEEDS {
         let mut rng = Rng::new(0x5117_AC7A_u64 ^ seed);
         let mut s = TermStore::new();
-        let h = gen_term(&mut rng, &mut s, 0, MAX_DEPTH, true);
+        let h = gen_term(&mut rng, &mut s, 0, MAX_DEPTH, true, ops);
 
         let text = print(&s, h);
         let mut fresh = TermStore::new();
@@ -145,12 +156,22 @@ error: {e}"));
 /// term does. The generator runs with `calls` off, so every term terminates (see `gen_term`).
 #[test]
 fn readback_law_on_random_terms() {
+    readback_law(&first_eight_ops());
+}
+
+/// The same law with every row of the operator table drawn (`eval` and the read-back's behaviour on `lt_u` to `xor`).
+#[test]
+fn readback_law_on_random_terms_drawing_every_operator() {
+    readback_law(&PrimOp::all());
+}
+
+fn readback_law(ops: &[PrimOp]) {
     const SEEDS: u64 = 3000;
     let (mut evaluated, mut functions) = (0, 0);
     for seed in 0..SEEDS {
         let mut rng = Rng::new(0x8EAD_BAC4_u64 ^ seed);
         let mut s = TermStore::new();
-        let t = gen_term(&mut rng, &mut s, 0, MAX_DEPTH, false);
+        let t = gen_term(&mut rng, &mut s, 0, MAX_DEPTH, false, ops);
         let Ok(v) = eval::eval(&s, &Env::Empty, t) else { continue };
         evaluated += 1;
         functions += u32::from(!matches!(v, eval::Value::Int(_)));

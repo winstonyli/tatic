@@ -424,12 +424,28 @@ const TREE_STEPS_FLOOR: u32 = 23;
 
 #[test]
 fn specialisation_is_checked_and_preserves_meaning_on_random_terms() {
+    specialisation_fuzz(&redex_rich_ops());
+}
+
+/// The same fuzz with `gen_redex_rich` drawing every row of the operator table (`PrimOp::all`): `lt_u`, `shl`, `shr_u`,
+/// `or`, `and` and `xor` too. This is the fuzz that refuted the plain widening of the βv step (`docs/tier-cycle/`,
+/// "An operator argument used once and first is substituted"), so it is the one a new operator most needs to reach.
+#[test]
+fn specialisation_is_checked_and_preserves_meaning_on_terms_drawing_every_operator() {
+    specialisation_fuzz(&tatic::lang::term::PrimOp::all());
+}
+
+/// `redex_ops` are the operators `gen_redex_rich` draws, in the seeds that use it (2 in 5); the other seeds' generators
+/// keep their own lists.
+fn specialisation_fuzz(redex_ops: &[tatic::lang::term::PrimOp]) {
     const SEEDS: u64 = 1000;
     const SAMPLE_VALUES: [i64; 7] = [0, 1, -1, 2, -3, 10, -20];
     let engine = wasmtime::Engine::default();
     let (mut specialised, mut distributed, mut folded, mut compiled, mut compiled_specialised, mut ran, mut declined) = (0u32, 0u32, 0u32, 0u32, 0u32, 0u32, 0u32);
     // βv steps whose spine holds an argument that is not a value: an operator tree written in place of its parameter.
     let mut tree_steps = 0u32;
+    // For each operator of `redex_ops`, the redex-rich terms that hold it.
+    let mut drawn = vec![0u32; redex_ops.len()];
     for seed in 0..SEEDS {
         let mut rng = Rng::new(0x5BEC_1A11_u64 ^ seed);
         let mut s = TermStore::new();
@@ -437,9 +453,14 @@ fn specialisation_is_checked_and_preserves_meaning_on_random_terms() {
         // closures), plus some open terms, which the checker rejects.
         let (h, arity, open) = match seed % 5 {
             0 | 2 => {
-                let e = gen_redex_rich(&mut rng, &mut s, 2, 4);
+                let e = gen_redex_rich_with(&mut rng, &mut s, 2, 4, redex_ops);
                 let inner = s.abs(e);
-                (s.abs(inner), 2, false)
+                let h = s.abs(inner);
+                let text = tatic::lang::syntax::print(&s, h);
+                for (n, op) in drawn.iter_mut().zip(redex_ops) {
+                    *n += u32::from(text.contains(&format!("({} ", op.name())));
+                }
+                (h, 2, false)
             }
             4 => {
                 // `\x1..xn. v`, with `v` unbound. On odd rounds, `v` is put
@@ -557,7 +578,9 @@ fn specialisation_is_checked_and_preserves_meaning_on_random_terms() {
             }
         }
     }
-    eprintln!("specialisation fuzz: {specialised}/{SEEDS} terms specialised, {compiled} compiled ({compiled_specialised} from a rewrite of the call), {ran} compiled runs compared, {declined} compiled but ill-typed, {distributed} with a distribute step, {folded} with a fold step, {tree_steps} steps with an operator argument");
+    eprintln!("specialisation fuzz over {} operators: {specialised}/{SEEDS} terms specialised, {compiled} compiled ({compiled_specialised} from a rewrite of the call), {ran} compiled runs compared, {declined} compiled but ill-typed, {distributed} with a distribute step, {folded} with a fold step, {tree_steps} steps with an operator argument", redex_ops.len());
+    eprintln!("redex-rich terms holding each operator: {:?}", redex_ops.iter().map(|o| o.name()).zip(&drawn).collect::<Vec<_>>());
+    assert!(drawn.iter().all(|&n| n > 0), "an operator of the list was never drawn: {drawn:?}");
     assert!(distributed > 0, "no random term met a distribute step");
     assert!(folded > 0, "no random term met a fold step");
     assert!(tree_steps >= TREE_STEPS_FLOOR, "too few steps substitute an operator argument ({tree_steps}); check gen_redex_rich");

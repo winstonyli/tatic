@@ -15,7 +15,7 @@ use crate::lang::eval::{apply_term, EvalError};
 use crate::jit::ir::{check, Func, Module, Node, Read};
 use crate::jit::lower_wat::lower;
 use crate::testing::width_reach::by_width;
-use crate::lang::term::TermStore;
+use crate::lang::term::{PrimOp, TermStore};
 
 /// The edge values of a 64-bit word, also the operator table's full edge set (`jit/op_table_tests.rs`).
 pub(crate) const EDGES: [i64; 8] =[i64::MIN, i64::MIN + 1, -7, -1, 0, 1, 7, i64::MAX];
@@ -286,6 +286,26 @@ struct Scope {
 struct Gen<'r> {
     rng: &'r mut Rng,
     combinators: Vec<Func>,
+    /// The operators of an arithmetic node, and of an `if`'s condition.
+    arith: &'r [PrimOp],
+    cmps: &'r [PrimOp],
+}
+
+/// The operators a generator draws: the eight of the pinned draws (`add` to `mod`, then `lt`, `le`, `eq` for a
+/// condition), or every row of the operator table in both places.
+struct Ops {
+    arith: Vec<PrimOp>,
+    cmps: Vec<PrimOp>,
+}
+
+impl Ops {
+    fn pinned() -> Ops {
+        Ops { arith: ["add", "sub", "mul", "div", "mod"].map(op).to_vec(), cmps: ["lt", "le", "eq"].map(op).to_vec() }
+    }
+
+    fn every_operator() -> Ops {
+        Ops { arith: PrimOp::all(), cmps: PrimOp::all() }
+    }
 }
 
 impl Gen<'_> {
@@ -304,13 +324,11 @@ impl Gen<'_> {
         }
         match self.rng.below(5) {
             0 => {
-                let ops = [op("add"), op("sub"), op("mul"), op("div"), op("mod")];
-                let op = ops[self.rng.below(ops.len())];
+                let op = self.arith[self.rng.below(self.arith.len())];
                 Node::Arith(op, Box::new(self.int(sc, depth - 1)), Box::new(self.int(sc, depth - 1)))
             }
             1 => {
-                let cmps = [op("lt"), op("le"), op("eq")];
-                let cmp = cmps[self.rng.below(cmps.len())];
+                let cmp = self.cmps[self.rng.below(self.cmps.len())];
                 Node::If {
                     cond: Box::new(Node::Arith(cmp, Box::new(self.int(sc, depth - 1)), Box::new(self.int(sc, depth - 1)))),
                     then: Box::new(self.int(sc, depth - 1)),
@@ -405,15 +423,15 @@ impl Gen<'_> {
     }
 }
 
-fn random_module(rng: &mut Rng) -> Module {
+fn random_module(rng: &mut Rng, ops: &Ops) -> Module {
     let arity = rng.below(3);
-    let mut g = Gen { rng, combinators: Vec::new() };
+    let mut g = Gen { rng, combinators: Vec::new(), arith: &ops.arith, cmps: &ops.cmps };
     let sc = Scope { reads: (0..arity).map(|li| (Read::Param(li as u32), Ty::Int)).collect() };
     let body = g.int(&sc, 4);
     Module { entry: Func { arity, is_rec: false, env_len: 0, body }, combinators: g.combinators }
 }
 
-fn fuzz(seeds: u64) {
+fn fuzz(seeds: u64, ops: &Ops) {
     let mut runs: u64 = 0;
     let mut both_err: u64 = 0;
     for seed in 0..seeds {
@@ -421,7 +439,7 @@ fn fuzz(seeds: u64) {
         // failure's message names only `seed`, so reproducing it must not
         // require replaying every earlier iteration's draws first.
         let mut rng = Rng(tatic_rng::SplitMix64::new(0x7A71C_u64.wrapping_add(seed.wrapping_mul(0x9E3779B97F4A7C15))));
-        let m = random_module(&mut rng);
+        let m = random_module(&mut rng, ops);
         check(&m).unwrap_or_else(|e| panic!("seed {seed}: the generator produced an ill-formed module: {e}"));
         for _ in 0..3 {
             let args: Vec<i64> = (0..m.entry.arity).map(|_| EDGES[rng.below(EDGES.len())]).collect();
@@ -441,12 +459,25 @@ fn fuzz(seeds: u64) {
 
 #[test]
 fn random_well_typed_modules_agree() {
-    fuzz(150);
+    fuzz(150, &Ops::pinned());
+}
+
+/// The same fuzz with every row of the operator table drawn, as an arithmetic node and as an `if`'s condition.
+#[test]
+fn random_well_typed_modules_drawing_every_operator_agree() {
+    fuzz(150, &Ops::every_operator());
 }
 
 /// The long run, in release: `cargo test --release --lib ir_fuzz -- --ignored`.
 #[test]
 #[ignore]
 fn random_well_typed_modules_agree_long() {
-    fuzz(5000);
+    fuzz(5000, &Ops::pinned());
+}
+
+/// The long run of the every-operator fuzz.
+#[test]
+#[ignore]
+fn random_well_typed_modules_drawing_every_operator_agree_long() {
+    fuzz(5000, &Ops::every_operator());
 }

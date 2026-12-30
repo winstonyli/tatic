@@ -148,9 +148,22 @@ struct Gen {
     rng: tatic_rng::SplitMix64,
     /// Earlier subterms, by the scope they were built in.
     pool: HashMap<Vec<bool>, Vec<Hash>>,
+    /// The operators `op` draws from.
+    ops: Vec<PrimOp>,
 }
 
 impl Gen {
+    /// The generator of one seed, drawing the eight operators `add` to `eq` (the existing tests' draws) or, with
+    /// `every_operator`, every row of the operator table (`PrimOp::all`).
+    fn new(seed: u64, every_operator: bool) -> Gen {
+        let ops = if every_operator {
+            PrimOp::all()
+        } else {
+            ["add", "sub", "mul", "div", "mod", "lt", "le", "eq"].map(crate::testing::op).to_vec()
+        };
+        Gen { rng: tatic_rng::SplitMix64::new(seed), pool: HashMap::new(), ops }
+    }
+
     fn below(&mut self, n: u64) -> u64 {
         self.rng.next_u64() % n
     }
@@ -161,7 +174,8 @@ impl Gen {
     }
 
     fn op(&mut self) -> PrimOp {
-        ["add", "sub", "mul", "div", "mod", "lt", "le", "eq"].map(crate::testing::op)[self.below(8) as usize]
+        let i = self.below(self.ops.len() as u64) as usize;
+        self.ops[i]
     }
 
     /// Closed arithmetic over literals, which may divide by zero.
@@ -281,15 +295,21 @@ impl Gen {
 fn a_well_typed_term_never_goes_wrong() {
     // `eval` recurses once per nested loop iteration, deeper than a
     // test thread's default stack in a debug build.
-    std::thread::Builder::new().stack_size(tatic_kernel::CHECK_STACK).spawn(well_typed_terms_never_go_wrong).unwrap().join().unwrap();
+    std::thread::Builder::new().stack_size(tatic_kernel::CHECK_STACK).spawn(|| well_typed_terms_never_go_wrong(false)).unwrap().join().unwrap();
 }
 
-fn well_typed_terms_never_go_wrong() {
+/// The same claim with every row of the operator table drawn (`lt_u`, `shl`, `shr_u`, `or`, `and`, `xor` too).
+#[test]
+fn a_well_typed_term_never_goes_wrong_drawing_every_operator() {
+    std::thread::Builder::new().stack_size(tatic_kernel::CHECK_STACK).spawn(|| well_typed_terms_never_go_wrong(true)).unwrap().join().unwrap();
+}
+
+fn well_typed_terms_never_go_wrong(every_operator: bool) {
     const SEEDS: u64 = 4000;
     const ARGS: [i64; 5] = [0, 1, -2, 7, 25];
     let (mut typed, mut ran, mut div) = (0, 0, 0);
     for seed in 0..SEEDS {
-        let mut g = Gen { rng: tatic_rng::SplitMix64::new(seed), pool: HashMap::new() };
+        let mut g = Gen::new(seed, every_operator);
         let mut s = TermStore::new();
         let arity = g.below(3) as usize;
         let h = g.program(&mut s, arity);
@@ -322,10 +342,20 @@ fn well_typed_terms_never_go_wrong() {
 /// without it, `well_typed` agrees.
 #[test]
 fn the_memo_changes_no_answer() {
+    the_memo_changes_no_answer_on(false);
+}
+
+/// The same law with every row of the operator table drawn.
+#[test]
+fn the_memo_changes_no_answer_drawing_every_operator() {
+    the_memo_changes_no_answer_on(true);
+}
+
+fn the_memo_changes_no_answer_on(every_operator: bool) {
     const SEEDS: u64 = 4000;
     let mut shared = 0;
     for seed in 0..SEEDS {
-        let mut g = Gen { rng: tatic_rng::SplitMix64::new(seed), pool: HashMap::new() };
+        let mut g = Gen::new(seed, every_operator);
         let mut s = TermStore::new();
         let arity = g.below(3) as usize;
         let h = g.program(&mut s, arity);

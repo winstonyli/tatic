@@ -35,9 +35,29 @@ type Scope = Vec<(String, Ty)>;
 /// Of 100 value operators, how many are comparisons: kept at 2 so that the family's pinned draws do not move.
 const CMP_PERCENT: u32 = 2;
 
+/// The operator names a family draws: a value operator is one of `cmp` in `CMP_PERCENT` of 100, else one of `arith`.
+struct Ops {
+    cmp: Vec<&'static str>,
+    arith: Vec<&'static str>,
+}
+
+impl Ops {
+    /// The five and three operators of the pinned family.
+    fn pinned() -> Ops {
+        Ops { cmp: vec!["lt", "le", "eq"], arith: vec!["add", "sub", "mul", "div", "mod"] }
+    }
+
+    /// Every row of the operator table (`PrimOp::all`) in both positions.
+    fn every_operator() -> Ops {
+        let all: Vec<&'static str> = crate::lang::term::PrimOp::all().into_iter().map(|o| o.name()).collect();
+        Ops { cmp: all.clone(), arith: all }
+    }
+}
+
 struct Family<'a> {
     rng: &'a mut SplitMix64,
     next: u32,
+    ops: &'a Ops,
 }
 
 impl Family<'_> {
@@ -167,7 +187,8 @@ impl Family<'_> {
         match self.rng.below(100) {
             0..=9 => self.leaf(want, sc),
             10..=24 if *want == Ty::I => {
-                let op = if self.rng.below(100) < CMP_PERCENT { self.pick(&["lt", "le", "eq"]) } else { self.pick(&["add", "sub", "mul", "div", "mod"]) };
+                let ops = self.ops;
+                let op = if self.rng.below(100) < CMP_PERCENT { self.pick(&ops.cmp) } else { self.pick(&ops.arith) };
                 format!("({op} {} {})", self.e(&Ty::I, d - 1, sc), self.e(&Ty::I, d - 1, sc))
             }
             25..=34 => format!("(if (lt {} {}) {} {})", self.e(&Ty::I, d - 1, sc), self.e(&Ty::I, d - 1, sc), self.e(want, d - 1, sc), self.e(want, d - 1, sc)),
@@ -206,10 +227,10 @@ impl Family<'_> {
 
 /// One entry of the family: one or two integer parameters, a lambda or a `Rec`, answering an integer or (one in four)
 /// a function; always holding a `Rec`.
-fn entry(rng: &mut SplitMix64) -> String {
+fn entry(rng: &mut SplitMix64, ops: &Ops) -> String {
     for _ in 0..30 {
         let depth = 1 + rng.below(4);
-        let mut g = Family { rng: &mut *rng, next: 0 };
+        let mut g = Family { rng: &mut *rng, next: 0, ops };
         let res = if g.rng.below(4) == 0 { arrows(&[Ty::I], Ty::I) } else { Ty::I };
         let x = ("x".to_string(), Ty::I);
         let src = match g.rng.below(100) {
@@ -276,21 +297,41 @@ fn outcome(src: &str) -> String {
 #[test]
 #[ignore = "five to eight minutes: 2000 random terms through the compiler and the gate"]
 fn the_typed_family_is_answered_as_pinned() {
-    const DRAWS: u32 = 2000;
-    let got = big(|| {
-        let mut rng = SplitMix64::new(21);
-        let (mut seen, mut counts) = (HashSet::new(), BTreeMap::<String, u32>::new());
-        for _ in 0..DRAWS {
-            let src = entry(&mut rng);
-            if seen.insert(src.clone()) {
-                *counts.entry(outcome(&src)).or_default() += 1;
-            }
-        }
-        let mut out = format!("{} distinct of {DRAWS} draws\n", seen.len());
-        for (k, n) in counts {
-            out.push_str(&format!("{n}\t{k}\n"));
-        }
-        out
-    });
+    let got = big(|| answers(&Ops::pinned(), 2000).0);
     check_work_golden("typed_family", &got);
+}
+
+/// The family's first `draws` terms at seed 21 drawing from `ops`, each distinct term through the pipeline once: the
+/// golden's text (a `Rejected` or a builder bug fails outright) and the distinct terms.
+fn answers(ops: &Ops, draws: u32) -> (String, Vec<String>) {
+    let mut rng = SplitMix64::new(21);
+    let (mut seen, mut terms, mut counts) = (HashSet::new(), vec![], BTreeMap::<String, u32>::new());
+    for _ in 0..draws {
+        let src = entry(&mut rng, ops);
+        if seen.insert(src.clone()) {
+            *counts.entry(outcome(&src)).or_default() += 1;
+            terms.push(src);
+        }
+    }
+    let mut out = format!("{} distinct of {draws} draws\n", seen.len());
+    for (k, n) in counts {
+        out.push_str(&format!("{n}\t{k}\n"));
+    }
+    (out, terms)
+}
+
+/// The family with every row of the operator table in both operator positions, not pinned: the gate never answers
+/// `Rejected` and the compiler never reports a builder bug, which `outcome` checks on each term. Every operator must
+/// appear, so the draw reaches them.
+#[test]
+#[ignore = "minutes: random terms through the compiler and the gate, at the pre-tag cadence beside the pinned family"]
+fn the_typed_family_drawing_every_operator_is_never_rejected() {
+    let (text, terms) = big(|| answers(&Ops::every_operator(), 400));
+    eprintln!("{text}");
+    for op in crate::lang::term::PrimOp::all() {
+        let head = format!("({} ", op.name());
+        let n = terms.iter().filter(|t| t.contains(&head)).count();
+        eprintln!("{n:>6} terms hold ({}", op.name());
+        assert!(n > 0, "no term draws {}", op.name());
+    }
 }

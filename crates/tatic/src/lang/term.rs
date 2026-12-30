@@ -22,6 +22,13 @@ impl PrimOp {
         tatic_wasm::wasm::table().row(name).filter(|r| r.class == tatic_wasm::machine::Class::Word).map(PrimOp)
     }
 
+    /// Every operator, in table order: each `Class::Word` row of `tatic_wasm::wasm::table()`. A generator that draws
+    /// "any operator" takes this list, so a new row is drawn with no edit there.
+    pub fn all() -> Vec<PrimOp> {
+        let t = tatic_wasm::wasm::table();
+        t.names().into_iter().filter_map(|n| t.row(n).filter(|r| r.class == tatic_wasm::machine::Class::Word).map(PrimOp)).collect()
+    }
+
     /// The row's name, which is the operator's name in the source text.
     pub fn name(self) -> &'static str {
         self.0.name
