@@ -84,7 +84,7 @@ impl TableRule {
 }
 
 /// Pattern variables a rule may have (`rule_weight` counts them in arrays this long).
-pub(super) const RULE_VARS: usize = 8;
+pub(crate) const RULE_VARS: usize = VARS.len();
 
 /// A term's class as a rule pattern sees it: its operator, `0`, `-1` or a variable.
 pub(super) const CLASSES: usize = OP_INFO.len() + 3;
@@ -439,7 +439,7 @@ pub fn promoted_rules() -> &'static Vec<(Term, Term)> {
 /// First-order match of the pattern `p` against `t`, binding pattern variables in `sub` (a repeated variable must see equal terms).
 impl Term {
     /// Occurrences of each variable (`out[v]`).
-    pub fn occurrences(&self, out: &mut [usize; 8]) {
+    pub fn occurrences(&self, out: &mut [usize; RULE_VARS]) {
         match *self.node() {
             Node::V(v) => out[v] += 1,
             Node::Op(_, a, b) => {
@@ -542,14 +542,14 @@ pub(super) fn proving<T>(job: &mut Job, blocked: &[RuleKey], f: impl FnOnce(&mut
 /// The rule order's weight of a term, a polynomial interpretation `c + sum_v a_v * x_v` (`x_v >= 1` is the weight of
 /// whatever replaces variable `v`): leaves 1, `shl1`/`shr1` double (`2x`, so distributing a shift over an operator goes
 /// down), every other operator `x + y + 1`.
-pub fn rule_weight(t: &Term) -> (i64, [i64; 8]) {
+pub fn rule_weight(t: &Term) -> (i64, [i64; RULE_VARS]) {
     match *t.node() {
         Node::V(v) => {
-            let mut a = [0; 8];
+            let mut a = [0; RULE_VARS];
             a[v] = 1;
             (0, a)
         }
-        Node::Zero | Node::Ones => (1, [0; 8]),
+        Node::Zero | Node::Ones => (1, [0; RULE_VARS]),
         Node::Op(SHL1 | SHR1, x, _) => {
             let (c, mut a) = rule_weight(&x);
             a.iter_mut().for_each(|k| *k *= 2);
@@ -575,12 +575,12 @@ pub fn rule_order_ok(l: &Term, r: &Term) -> bool {
 /// same number of variable occurrences, so it does not go down).
 fn weigh(l: &Term, r: &Term) -> (bool, bool) {
     let ((cl, al), (cr, ar)) = (rule_weight(l), rule_weight(r));
-    let (mut lo, mut ro) = ([0usize; 8], [0usize; 8]);
+    let (mut lo, mut ro) = ([0usize; RULE_VARS], [0usize; RULE_VARS]);
     l.occurrences(&mut lo);
     r.occurrences(&mut ro);
     let (ls, rs) = (lo.iter().sum::<usize>(), ro.iter().sum::<usize>());
-    let diff = cl - cr + (0..8).map(|v| al[v] - ar[v]).sum::<i64>();
-    let down = (0..8).all(|v| ar[v] <= al[v]) && (diff >= 1 || (diff == 0 && rs < ls));
+    let diff = cl - cr + (0..RULE_VARS).map(|v| al[v] - ar[v]).sum::<i64>();
+    let down = (0..RULE_VARS).all(|v| ar[v] <= al[v]) && (diff >= 1 || (diff == 0 && rs < ls));
     (down, cl == cr && al == ar && ls == rs)
 }
 
@@ -790,14 +790,14 @@ mod order_tests {
     #[test]
     fn the_order_predicates_keep_their_definitions() {
         let sums = |t: &Term| {
-            let mut o = [0usize; 8];
+            let mut o = [0usize; RULE_VARS];
             t.occurrences(&mut o);
             o.iter().sum::<usize>()
         };
         let ok = |l: &Term, r: &Term| {
             let ((cl, al), (cr, ar)) = (rule_weight(l), rule_weight(r));
-            let diff = cl - cr + (0..8).map(|v| al[v] - ar[v]).sum::<i64>();
-            !(0..8).any(|v| ar[v] > al[v]) && (diff >= 1 || (diff == 0 && sums(r) < sums(l)))
+            let diff = cl - cr + (0..RULE_VARS).map(|v| al[v] - ar[v]).sum::<i64>();
+            !(0..RULE_VARS).any(|v| ar[v] > al[v]) && (diff >= 1 || (diff == 0 && sums(r) < sums(l)))
         };
         let tied = |l: &Term, r: &Term| rule_weight(l) == rule_weight(r) && sums(l) == sums(r);
         let perm = |l: &Term, r: &Term| !ok(l, r) && tied(l, r) && !tie_greater(l, r) && !tie_greater(r, l);

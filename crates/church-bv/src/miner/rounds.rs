@@ -107,7 +107,7 @@ impl<'a> Scorer<'a> {
                     let fixed = ok && spent.fallbacks < s.4;
                     // the rule order's own measure: operator nodes first, then variable occurrences
                     let measure = |t: &Term| {
-                        let mut occ = [0usize; 8];
+                        let mut occ = [0usize; RULE_VARS];
                         t.occurrences(&mut occ);
                         let (c, a) = rule_weight(t);
                         (c + a.iter().sum::<i64>()) * 16 + occ.iter().sum::<usize>() as i64

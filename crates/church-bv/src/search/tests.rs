@@ -366,7 +366,7 @@ pub fn rule_admission_refuses_wrong_rules() {
         let (mut refused, mut tried) = (0, 0);
         for (l, _) in rs {
             for (_, r) in rs {
-                let vars = |t: &Term| (0..8).filter(|v| t.has_var(*v)).collect::<Vec<_>>();
+                let vars = |t: &Term| (0..RULE_VARS).filter(|v| t.has_var(*v)).collect::<Vec<_>>();
                 if vars(r).iter().any(|v| !vars(l).contains(v)) || l.size() <= r.size() {
                     continue;
                 }

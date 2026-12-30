@@ -27,9 +27,9 @@ fn a_proof_leaves_the_callers_rewrote_alone() {
 #[test]
 fn unification_and_overlaps() {
     let t = parse_term;
-    assert!(unify(&t("sub(sub(x, y), z)"), &t("sub(u, add(x, y))"), &mut vec![None; 8]));
-    assert!(!unify(&t("x"), &t("add(x, y)"), &mut vec![None; 8]), "occurs check");
-    assert!(!unify(&t("sub(x, x)"), &t("sub(0, -1)"), &mut vec![None; 8]), "a variable takes one value");
+    assert!(unify(&t("sub(sub(x, y), z)"), &t("sub(u, add(x, y))"), &mut vec![None; RULE_VARS]));
+    assert!(!unify(&t("x"), &t("add(x, y)"), &mut vec![None; RULE_VARS]), "occurs check");
+    assert!(!unify(&t("sub(x, x)"), &t("sub(0, -1)"), &mut vec![None; RULE_VARS]), "a variable takes one value");
     // the two sub/sub orientations overlap at the root; sub(x, y) -> .. overlaps both below and at the root
     let rules = parse_rules("sub(sub(x, y), z) -> sub(x, add(y, z))\nsub(sub(x, y), z) -> sub(sub(x, z), y)\nlt(x, add(y, z)) -> lt(x, add(z, y))\n");
     let o = rule_overlaps(&rules);

@@ -1,7 +1,7 @@
 //! The law supply: operator-set streams of open laws (`stream_candidates`, filtered on demand by `LazyStream`), merged round-robin per salt into the memoized
 //! sequence the loops and the extras read (`stream_sequence`, a `LazySeq`), and the phase windows over it (`residue`).
 
-use super::rewrite::Node;
+use super::rewrite::{Node, RULE_VARS};
 use super::search::{leaves3, mk};
 use super::*;
 use hashbrown::HashSet;
@@ -129,8 +129,8 @@ pub const STREAM_BUDGET: usize = 20000;
 
 /// The stream laws' variables (`x`, `y`, `z`).
 pub const STREAM_VARS: usize = 3;
-// `Term::occurrences` counts into `[usize; 8]` (scorer features): a variable index must stay below 8
-const _: () = assert!(STREAM_VARS <= 8);
+// `Term::occurrences` counts into `[usize; RULE_VARS]` (scorer features): a variable index must stay below it
+const _: () = assert!(STREAM_VARS <= RULE_VARS);
 /// Growth levels of a stream.
 pub const STREAM_LEVELS: usize = 2;
 /// Phases of the stream sequence: a sweep's loops serve 1-3 (spec §9); 0 fed the mines' extras until 2026-10-28 and is
