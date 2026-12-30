@@ -86,12 +86,12 @@ impl<'a> Scorer<'a> {
     }
 
     /// `score_laws` rewrites the scored laws `which` under `rules` (`round_rules`, or a scoring's one rule more): per law, whether it needs fewer machine proofs
-    /// than under the built-in rules alone, the size of its normalized terms (stragglers only) and, with `record`, every term
+    /// than under the built-in rules alone, the size of its normalized terms (stragglers only), every term
     /// `rule_step` was asked about with the rule that fired on it, and every term the join examined. A candidate whose left side
     /// matches none of the terms where it would come first (`Fired::preempted_by`: the run-time rules are tried most specific first,
     /// not in the order added), and that is a join step at none of the join's terms (`Trace::touched_by`), cannot change a law's
     /// rewriting or join, so its laws keep the result under the rules chosen so far.
-    fn score_laws(&self, job: &mut Job, rules: Rules, which: &[usize], record: bool, seed: Option<RewriteMemo>) -> (Vec<(bool, i64, Trace)>, RewriteMemo) {
+    fn score_laws(&self, job: &mut Job, rules: Rules, which: &[usize], seed: Option<RewriteMemo>) -> (Vec<(bool, i64, Trace)>, RewriteMemo) {
         let (n, kv, cfg) = (self.laws.n, self.laws.kv, self.cfg);
         job.rw.memo = Some(seed.unwrap_or_else(|| RewriteMemo::new(kv)));
         let steps = LAW_STEPS;
@@ -102,9 +102,7 @@ impl<'a> Scorer<'a> {
                 .iter()
                 .map(|&si| {
                     let s = &self.laws.scored[si];
-                    if record {
-                        job.rw.trace = Some(vec![]);
-                    }
+                    job.rw.trace = Some(vec![]);
                     let (ok, spent) = job.measured(steps, |job| rewrite_plan(job, n, kv, &s.1, &s.2).is_some());
                     let fixed = ok && spent.fallbacks < s.4;
                     // the rule order's own measure: operator nodes first, then variable occurrences
@@ -267,7 +265,7 @@ impl<'a> Rounds<'a> {
             memo.filtered(|tr| !changed.iter().any(|r| tr.touched_by(r, |_| true)))
         });
         let rules = self.scorer.round_rules(job, &chosen);
-        let (eval, grown) = self.scorer.score_laws(job, rules, &self.scorer.all_laws, true, seed);
+        let (eval, grown) = self.scorer.score_laws(job, rules, &self.scorer.all_laws, seed);
         self.state_memo = Some((chosen.clone(), grown));
         let (covered, size) = Scorer::summarize(&eval);
         self.state_time += t0.elapsed();
@@ -329,7 +327,7 @@ impl<'a> Rounds<'a> {
         let score_rule = |job: &mut Job, rule: &(Term, Term), aff: &[usize]| -> (i64, Vec<bool>, i64) {
             assert_eq!(job.rules().mined().len(), scorer.base.len() + chosen.len(), "the round's rules are not installed");
             let rules = job.rules().plus(job.setup(), *rule);
-            let (fresh, _) = scorer.score_laws(job, rules, aff, true, None);
+            let (fresh, _) = scorer.score_laws(job, rules, aff, None);
             scorer.law_evals.fetch_add(scorer.all_laws.len(), std::sync::atomic::Ordering::Relaxed);
             scorer.law_reuses.fetch_add(scorer.all_laws.len() - aff.len(), std::sync::atomic::Ordering::Relaxed);
             let mut ev: Vec<(bool, i64)> = base_eval.iter().map(|e| (e.0, e.1)).collect();

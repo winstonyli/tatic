@@ -494,7 +494,7 @@ mod tests {
             law(&tys, |c, x| {
                 // the rest of the telescope is read as `S R k a b s mu Z`
                 let (ms, x) = take_mem(x, 2);
-                let p = w.prog(c, &code, 0, x[0], &[], &[]);
+                let p = w.prog(c, &code, x[0], &[], &[]);
                 let p = c.mark(p);
                 // the environment of no functions: a call answers 0 at the memory it was given
                 let r = x[1];
@@ -533,7 +533,7 @@ mod tests {
             let t = crate::wasm::table();
             let w = Machine { n: 8, fw: 2, table: t };
             Cx::default().under(sort(2), |c, base| {
-                w.prog(c, &[Ins::get(2)], 0, base, &[], &[]);
+                w.prog(c, &[Ins::get(2)], base, &[], &[]);
                 sort(0)
             })
         });
@@ -557,7 +557,7 @@ mod tests {
         ];
         let want = w.code_ty(&mut Cx::default());
         for (name, code) in calls {
-            let p = Cx::default().lam(sort(2), |c, base| w.prog(c, &code, 0, base, &ar, &[]));
+            let p = Cx::default().lam(sort(2), |c, base| w.prog(c, &code, base, &ar, &[]));
             let got = infer(&Ctx::new(), &p).unwrap_or_else(|e| panic!("{name}: {e}"));
             assert!(def_eq(&got, &want), "{name}: not a program from [] to [word]");
         }

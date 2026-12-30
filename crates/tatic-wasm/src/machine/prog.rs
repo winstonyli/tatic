@@ -294,16 +294,16 @@ impl Machine<'_> {
     pub(super) fn code_ty(&self, c: &mut Cx) -> Expr {
         c.pi(sort(2), |c, s| self.prog_ty(c, &|c| c.at(s), &|c| self.sty(c, 1, s)))
     }
-    /// `code` as a program from a stack of `depth` words over `base`; `arities[j]` is the number of words module position `j` pops, and
+    /// `code` as a program from the empty stack over `base`; `arities[j]` is the number of words module position `j` pops, and
     /// `tables` the module's table list a `CallIndirect` indexes.
-    pub fn prog(&self, c: &mut Cx, code: &[Ins], depth: usize, base: At, arities: &[Option<usize>], tables: &[Dispatch]) -> Expr {
-        let out = out_stack(self.table, code, depth, arities, tables);
+    pub fn prog(&self, c: &mut Cx, code: &[Ins], base: At, arities: &[Option<usize>], tables: &[Dispatch]) -> Expr {
+        let out = out_stack(self.table, code, 0, arities, tables);
         c.lam(F_TY(), |c, f| {
             let nil = app(c.at(f), self.sty(c, out, base));
             c.lam(nil, |c, nil| {
                 self.ctors(c, f, lam, &mut |c, ct| {
                     let ct = ct.to_vec();
-                    self.seq(c, f, &ct, base, code, depth, arities, tables, &|c, _| c.at(nil))
+                    self.seq(c, f, &ct, base, code, 0, arities, tables, &|c, _| c.at(nil))
                 })
             })
         })
