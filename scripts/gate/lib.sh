@@ -1,9 +1,9 @@
-# lib.sh, sourced by streams_ab.sh, ablations.sh, arm_row.sh and test_gate.sh: the gate's functions that more than one of
+# lib.sh, sourced by streams_ab.sh, ablations.sh and test_gate.sh: the gate's functions that more than one of
 # them reads or tests, so no test pulls a function out of a script with sed. The arm cache key of streams_ab.sh hashes
 # this file (`cache_put`, `changed` and `passed` decide what a cached arm is). `changed` needs sweep_env and held_env
 # (arm_env.sh) sourced first. Two parts: the arm's files (`passed`, `untaken`, `changed`, `cache_put`, `tally`), then the
 # readers of the gate's "salt N: ..." line, whose writer is `salt_line` in streams_ab.sh (`salt_rows`, which holds the
-# line's format, and its views `cols`, `wcols`, `parsed`, `armfields`): the format is read here and nowhere else.
+# line's format, and its views `cols`, `wcols`, `parsed`): the format is read here and nowhere else.
 # <arm dir> passed: its `failed` holds 0. An empty one (an arm stopped mid-write) is a failure: read as a pass, it once
 # ended the tally's count early, and the last line read none failed
 passed() { [ "$(cat "$1/failed" 2>/dev/null)" = 0 ]; }
@@ -63,7 +63,7 @@ tally() {
 # (`m` and `c` numbers, `h` a number or `x` for an arm that did not finish; the work part is optional, as a line that
 # printed none). `salt_rows` matches it and prints one row per salt line, `|`-separated: salt, mA, mB, hA, hB, cA, cB,
 # and, when the line has a work part, the A and B counters as printed (`name=n name=n ...`, empty when an arm printed
-# none). A line that does not match prints nothing. `cols`, `wcols` and `armfields` are views of those rows; a bash regex,
+# none). A line that does not match prints nothing. `cols` and `wcols` are views of those rows; a bash regex,
 # not sed's, which stops at nine groups.
 SALT_W='[a-z_0-9]+=[0-9]+( [a-z_0-9]+=[0-9]+)*' # an arm's counters: `name=n` words, so text after B's is not read as one
 SALT_RE="^salt ([0-9]+): M A ([0-9]+) B ([0-9]+); held A ([0-9x]+) B ([0-9x]+); jobcpu A ([0-9.]+) B ([0-9.]+)(; work A ($SALT_W)? B ($SALT_W)?)?(.*)\$"
@@ -93,14 +93,4 @@ parsed() {
   local n; n=$(cat "$@" | grep -c '^salt ')
   [ "$(cols "$@" | wc -l)" = "$n" ] || return 1
   wcols "$@" | awk -v n="$n" 'NF != 4 || $3 !~ /^[0-9]+$/ || $4 !~ /^[0-9]+$/ {bad = 1} {s[$1]} END {for (k in s) m++; exit bad || m != n}'
-}
-# <A|B> <salt line>: one arm's `M held jobcpu walk match op` from the line, as arm_row.sh's `row` reads it: the counters by
-# name, so an `interp=0` before them is no matter (dropped, 2026-11-14). A line that does not match, lacks one of the
-# three counters or has a non-number for this arm's M or held prints nothing and returns 1
-armfields() {
-  salt_rows <<< "$2" | awk -F'|' -v arm=$1 'NF == 9 {
-    i = (arm == "A") ? 2 : 3; h = (arm == "A") ? 4 : 5; c = (arm == "A") ? 6 : 7; split($(i + 6), x, " ")
-    for (j in x) {split(x[j], p, "="); w[p[1]] = p[2]}
-    if ($h ~ /^[0-9]+$/ && w["walk"] ~ /^[0-9]+$/ && w["match"] ~ /^[0-9]+$/ && w["op"] ~ /^[0-9]+$/) {print $i, $h, $c, w["walk"], w["match"], w["op"]; ok = 1}}
-    END {exit !ok}'
 }
