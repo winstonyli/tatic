@@ -7,4 +7,5 @@ printf '#!/bin/bash\n# a.sh: does a thing\nx\n' > $d/a.sh; printf '"""b.py: does
 git add -A && git commit -qm x
 want "a comment and a docstring pass, data files are not scripts" 0 'ok'
 printf '#!/bin/bash\nx\n' > $d/c.sh; git add -A; want "a shebang alone is no header" 1 'c.sh'
+rm $d/c.sh; : > $d/e.sh; git add -A; want "an empty file is no header" 1 'e.sh'
 finish

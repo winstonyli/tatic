@@ -5,7 +5,9 @@
 # one `crate_dir` does; data the exe needs is baked in (`include_str!`). No allowlist.
 . "$(dirname "$0")/lib.sh"
 cd "${1:-$(dirname "$0")/../..}" || exit 2
-bad=$(git ls-files 'crates/*.rs' | not_test_code | while read -r f; do
-  awk -v f="$f" '/^[[:space:]]*#\[cfg\(test\)\]/ { at = NR } /env!\("CARGO_MANIFEST_DIR"\)/ && !(at && NR - at <= 3) { print f ":" NR }' "$f"; done)
+bad=$(git ls-files 'crates/*.rs' | not_test_code | tr '\n' '\0' | xargs -0 -r awk '
+  FNR == 1 { at = 0 }
+  /^[[:space:]]*#\[cfg\(test\)\]/ { at = FNR }
+  /env!\("CARGO_MANIFEST_DIR"\)/ && !(at && FNR - at <= 3) { print FILENAME ":" FNR }')
 [ -z "$bad" ] || { echo "manifest_dir_check: env!(\"CARGO_MANIFEST_DIR\") outside test code (bake the data with include_str!):"; echo "$bad"; exit 1; }
 echo "manifest_dir_check: ok"
