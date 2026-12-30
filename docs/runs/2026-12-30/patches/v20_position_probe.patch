@@ -1,0 +1,222 @@
+diff --git a/crates/tatic-wasm/src/machine/sim/tests.rs b/crates/tatic-wasm/src/machine/sim/tests.rs
+index 83748565..19779016 100644
+--- a/crates/tatic-wasm/src/machine/sim/tests.rs
++++ b/crates/tatic-wasm/src/machine/sim/tests.rs
+@@ -812,3 +812,168 @@ fn prove_work_grows_linearly_in_the_layers_of_diamonds() {
+     // linear: w6 - w4 is about w4 - w2; exponential: it is about four times as large
+     assert!(w6 - w4 < 2 * (w4 - w2), "work of 2, 4, 6 layers: {w2}, {w4}, {w6}");
+ }
++
++// ---- SPIKE: a bound word as `Src::Let(value, body)` read by `Param(width + k)` ----
++
++fn p(i: usize) -> Box<Src<'static>> {
++    Box::new(Param(i))
++}
++fn lit_(v: u128) -> Box<Src<'static>> {
++    Box::new(Lit(v))
++}
++fn let_(v: Src<'static>, b: Src<'static>) -> Src<'static> {
++    Let(Box::new(v), Box::new(b))
++}
++
++/// `run` answering the kernel work of building the statement, proving and checking as well.
++fn run_work(n: usize, (_, arity, code, src): &Case) -> (Result<(), String>, u64) {
++    let recs = vec![rec(*arity, EnvAccess::Direct, code.clone(), src.clone())];
++    mod_work(n, &recs, 0)
++}
++/// The same over a module, for its entry `k`.
++fn mod_work(n: usize, recs: &[Rec], k: usize) -> (Result<(), String>, u64) {
++    on_module(n, recs, |w, module, tb| {
++        let before = tatic_kernel::work();
++        let stmt = statement(w, module, k, tb);
++        let r = prove(w, module, k, tb).and_then(|proof| holds(&proof, &stmt));
++        (r, tatic_kernel::work() - before)
++    })
++}
++fn show(name: &str, rs: Vec<(usize, (Result<(), String>, u64))>) {
++    for (n, (r, work)) in rs {
++        println!("LET {name} n={n}: {} work={work}", match r { Ok(()) => "PROVED".to_string(), Err(e) => format!("REFUSED({e})") });
++    }
++}
++fn both(name: &str, f: &dyn Fn(usize) -> (Result<(), String>, u64)) {
++    show(name, [8, 64].into_iter().map(|n| (n, f(n))).collect());
++}
++fn case(arity: usize, code: Vec<Ins>, src: Src<'static>) -> Case {
++    ("", arity, code, src)
++}
++
++#[test]
++fn probe_position_let() {
++    let g = Ins::get;
++    let s = Ins::set;
++    let r = Ins::row;
++    let sum = || prim("add", p(0), p(1));
++    let sq = |i| prim("mul", p(i), p(i));
++    // 1. held / wrong / recompute / sunk
++    let src1 = || let_(sum(), sq(2));
++    both("1 held", &|n| run_work(n, &case(2, vec![g(0), g(1), r("add"), s(2), g(2), g(2), r("mul")], src1())));
++    both("1 wrong-slot", &|n| run_work(n, &case(2, vec![g(0), g(1), r("add"), s(2), g(2), g(1), r("mul")], src1())));
++    both("1 recompute", &|n| run_work(n, &case(2, vec![g(0), g(1), r("add"), g(0), g(1), r("add"), r("mul")], src1())));
++    // sunk: let s = a+b in if a<b then s*2 else b+1 ; the value computed only in the then arm
++    let sunk_src = let_(sum(), iff("lt", p(0), p(1), Box::new(prim("mul", p(2), lit_(2))), Box::new(prim("add", p(1), lit_(1)))));
++    both("1 sunk", &|n| {
++        let code = vec![g(0), g(1), r("lt"), Ins::If(vec![g(0), g(1), r("add"), s(2), g(2), Ins::konst(2), r("mul")], vec![g(1), Ins::konst(1), r("add")])];
++        run_work(n, &case(2, code, sunk_src.clone()))
++    });
++    both("1 eager (control for sunk)", &|n| {
++        let code = vec![g(0), g(1), r("add"), s(2), g(0), g(1), r("lt"), Ins::If(vec![g(2), Ins::konst(2), r("mul")], vec![g(1), Ins::konst(1), r("add")])];
++        run_work(n, &case(2, code, sunk_src.clone()))
++    });
++    // 2. sibling lets
++    let sib = || prim("add", Box::new(let_(sum(), sq(2))), Box::new(let_(prim("sub", p(0), p(1)), sq(2))));
++    let first = vec![g(0), g(1), r("add"), s(2), g(2), g(2), r("mul")];
++    let cat = |a: &[Ins], b: Vec<Ins>| [a.to_vec(), b, vec![r("add")]].concat();
++    both("2 sibling reused slot", &|n| run_work(n, &case(2, cat(&first, vec![g(0), g(1), r("sub"), s(2), g(2), g(2), r("mul")]), sib())));
++    both("2 sibling two slots", &|n| run_work(n, &case(2, cat(&first, vec![g(0), g(1), r("sub"), s(3), g(3), g(3), r("mul")]), sib())));
++    both("2 sibling second reads first's slot (refuse)", &|n| run_work(n, &case(2, cat(&first, vec![g(0), g(1), r("sub"), s(3), g(2), g(2), r("mul")]), sib())));
++    both("2 sibling second reads first's slot, reused-slot code but no set (refuse)", &|n| run_work(n, &case(2, cat(&first, vec![g(2), g(2), r("mul")]), sib())));
++    // 3. nested
++    let nested = || let_(sum(), let_(prim("mul", p(2), p(0)), prim("add", p(3), p(2))));
++    both("3 nested held", &|n| run_work(n, &case(2, vec![g(0), g(1), r("add"), s(2), g(2), g(0), r("mul"), s(3), g(3), g(2), r("add")], nested())));
++    both("3 nested swapped read (refuse)", &|n| run_work(n, &case(2, vec![g(0), g(1), r("add"), s(2), g(2), g(0), r("mul"), s(3), g(2), g(3), r("add")], nested())));
++    // 4. let whose body is an If with a let in each arm, then an operator on the If
++    let src4 = let_(
++        sum(),
++        prim("mul", Box::new(iff("lt", p(2), p(0), Box::new(let_(prim("mul", p(2), lit_(2)), prim("add", p(3), p(3)))), Box::new(let_(prim("sub", p(2), p(0)), prim("mul", p(3), p(3)))))), lit_(3)),
++    );
++    let code4 = |arm2: i64| vec![
++        g(0), g(1), r("add"), s(2), g(2), g(0), r("lt"),
++        Ins::If(vec![g(2), Ins::konst(2), r("mul"), s(3), g(3), g(3), r("add")], vec![g(2), g(0), r("sub"), s(arm2), g(arm2), g(arm2), r("mul")]),
++        Ins::konst(3), r("mul"),
++    ];
++    both("4 let-if-lets then op, same slot in arms", &|n| run_work(n, &case(2, code4(3), src4.clone())));
++    both("4 same, arms use different slots (3 / 4)", &|n| run_work(n, &case(2, code4(4), src4.clone())));
++    // 5. let whose value is an If, used twice
++    let src5 = || let_(iff("lt", p(0), p(1), p(0), p(1)), sq(2));
++    both("5 let-value-if", &|n| run_work(n, &case(2, vec![g(0), g(1), r("lt"), Ins::If(vec![g(0)], vec![g(1)]), s(2), g(2), g(2), r("mul")], src5())));
++    both("5 wrong arm (refuse)", &|n| run_work(n, &case(2, vec![g(0), g(1), r("lt"), Ins::If(vec![g(1)], vec![g(0)]), s(2), g(2), g(2), r("mul")], src5())));
++    // 6. guarded row, memory rows
++    let src6 = || let_(prim("mod", p(0), p(1)), prim("add", p(2), p(2)));
++    both("6 mod held", &|n| run_work(n, &case(2, vec![g(0), g(1), r("mod"), s(2), g(2), g(2), r("add")], src6())));
++    both("6 mod twice (recompute)", &|n| run_work(n, &case(2, vec![g(0), g(1), r("mod"), g(0), g(1), r("mod"), r("add")], src6())));
++    let t = crate::wasm::table();
++    let load = |a: Box<Src<'static>>| Src::op(t, "load", 0, vec![*a]).unwrap();
++    let alloc = |a: Box<Src<'static>>| Src::op(t, "alloc", 0, vec![*a]).unwrap();
++    both("6 load held", &|n| run_work(n, &case(1, vec![g(0), r("load"), s(1), g(1), g(1), r("add")], let_(load(p(0)), prim("add", p(1), p(1))))));
++    both("6 load twice (recompute)", &|n| run_work(n, &case(1, vec![g(0), r("load"), g(0), r("load"), r("add")], let_(load(p(0)), prim("add", p(1), p(1))))));
++    let src_al = || let_(alloc(lit_(8)), prim("add", Box::new(load(p(1))), p(1)));
++    both("6 alloc then load of it, held", &|n| run_work(n, &case(1, vec![Ins::konst(8), r("alloc"), s(1), g(1), r("load"), g(1), r("add")], src_al())));
++    both("6 alloc recomputed (refuse: allocates twice)", &|n| run_work(n, &case(1, vec![Ins::konst(8), r("alloc"), r("load"), Ins::konst(8), r("alloc"), r("add")], src_al())));
++    // 7. a callee
++    let callee = || rec(2, EnvAccess::Direct, vec![g(0), g(1), r("sub")], prim("sub", p(0), p(1)));
++    let src7 = || let_(Call(Some(0), vec![Param(0), Param(1)]), sq(2));
++    let main7 = |code| vec![callee(), rec(2, EnvAccess::Direct, code, src7())];
++    both("7 call held", &|n| mod_work(n, &main7(vec![g(0), g(1), Ins::Call(0), s(2), g(2), g(2), r("mul")]), 1));
++    both("7 call twice (recompute)", &|n| mod_work(n, &main7(vec![g(0), g(1), Ins::Call(0), g(0), g(1), Ins::Call(0), r("mul")]), 1));
++    both("7 call held, wrong slot (refuse)", &|n| mod_work(n, &main7(vec![g(0), g(1), Ins::Call(0), s(2), g(2), g(1), r("mul")]), 1));
++    // 8. loop: f n acc = if n <= 0 then acc else let s = acc + n in f (n-1) s
++    let src8 = || iff("le", p(0), lit_(0), p(1), Box::new(let_(prim("add", p(1), p(0)), Call(None, vec![prim("sub", p(0), lit_(1)), Param(2)]))));
++    let loop_code = |body: Vec<Ins>| vec![g(0), Ins::konst(0), r("le"), Ins::If(vec![g(1)], body)];
++    let ok8 = vec![g(1), g(0), r("add"), s(2), g(0), Ins::konst(1), r("sub"), g(2), s(1), s(0), Ins::Br];
++    let bad8 = vec![g(0), Ins::konst(1), r("sub"), g(2), s(1), s(0), Ins::Br];
++    both("8 loop slot set then read", &|n| run_work(n, &case(2, loop_code(ok8.clone()), src8())));
++    both("8 loop slot read before set (refuse)", &|n| run_work(n, &case(2, loop_code(bad8.clone()), src8())));
++    // the sum is computed (into slot 3) but slot 2, never set in this iteration, is what the next iteration is given
++    let stale8 = vec![g(1), g(0), r("add"), s(3), g(0), Ins::konst(1), r("sub"), g(2), s(1), s(0), Ins::Br];
++    both("8 loop sum computed, stale slot read (refuse)", &|n| run_work(n, &case(2, loop_code(stale8.clone()), src8())));
++    // the same loop as a self call (no Br), with the slot
++    let ok8c = vec![g(1), g(0), r("add"), s(2), g(0), Ins::konst(1), r("sub"), g(2), Ins::Call(0)];
++    both("8 same as a Call, slot", &|n| run_work(n, &case(2, loop_code(ok8c.clone()), src8())));
++}
++
++/// `let x0 = a+b in let x1 = x0+x0 in .. in x_{d-1} + x_{d-1}` against the same with every use repeated.
++#[test]
++fn probe_position_let_depth() {
++    let (g, s, r) = (Ins::get, Ins::set, Ins::row);
++    for d in [2usize, 4, 6, 8] {
++        // let form: x0 = a+b (slot 2), x_k = x_{k-1} + x_{k-1} (slot 2+k), body x_{d-1}+x_{d-1}
++        let mut src = prim("add", p(2 + d - 1), p(2 + d - 1));
++        for k in (1..d).rev() {
++            src = let_(prim("add", p(2 + k - 1), p(2 + k - 1)), src);
++        }
++        src = let_(prim("add", p(0), p(1)), src);
++        let mut code = vec![g(0), g(1), r("add"), s(2)];
++        for k in 1..d {
++            code.extend([g(1 + k as i64), g(1 + k as i64), r("add"), s(2 + k as i64)]);
++        }
++        code.extend([g(1 + d as i64), g(1 + d as i64), r("add")]);
++        // repeated form: T0 = a+b, T_{k+1} = T_k + T_k, as source and as code
++        let mut tsrc = prim("add", p(0), p(1));
++        let mut tcode = vec![g(0), g(1), r("add")];
++        for _ in 0..d {
++            tsrc = prim("add", Box::new(tsrc.clone()), Box::new(tsrc));
++            tcode = [tcode.clone(), tcode, vec![r("add")]].concat();
++        }
++        both(&format!("9 depth {d} lets"), &|n| run_work(n, &case(2, code.clone(), src.clone())));
++        both(&format!("9 depth {d} repeated"), &|n| run_work(n, &case(2, tcode.clone(), tsrc.clone())));
++        // lets in the source, no slots in the code (recomputed)
++        both(&format!("9 depth {d} let source, repeated code"), &|n| run_work(n, &case(2, tcode.clone(), src.clone())));
++    }
++}
++
++/// A slot in one function beside a function with none: the other's work with and without the slotted neighbour.
++#[test]
++fn probe_position_let_frame_widening() {
++    let (g, s, r) = (Ins::get, Ins::set, Ins::row);
++    let plain = || rec(2, EnvAccess::Direct, vec![g(0), g(1), r("sub")], prim("sub", p(0), p(1)));
++    let slotted = || rec(2, EnvAccess::Direct, vec![g(0), g(1), r("add"), s(2), g(2), g(2), r("mul")], let_(prim("add", p(0), p(1)), prim("mul", p(2), p(2))));
++    let plain2 = || rec(2, EnvAccess::Direct, vec![g(0), g(1), r("add"), g(0), g(1), r("add"), r("mul")], prim("mul", Box::new(prim("add", p(0), p(1))), Box::new(prim("add", p(0), p(1)))));
++    both("9 plain alone", &|n| mod_work(n, &[plain()], 0));
++    both("9 plain beside slotted", &|n| mod_work(n, &[plain(), slotted()], 0));
++    both("9 plain beside slotted (the slotted one)", &|n| mod_work(n, &[plain(), slotted()], 1));
++    both("9 plain beside repeated (no slot)", &|n| mod_work(n, &[plain(), plain2()], 0));
++}
+diff --git a/crates/tatic-wasm/src/machine/source.rs b/crates/tatic-wasm/src/machine/source.rs
+index 6f3181cd..5318feea 100644
+--- a/crates/tatic-wasm/src/machine/source.rs
++++ b/crates/tatic-wasm/src/machine/source.rs
+@@ -31,6 +31,8 @@ pub enum Src<'t> {
+     /// The captures `caps`, stored in order into a fresh block (`alloc` of `CELL_BYTES * |caps|` bytes, `extend`; each
+     /// capture `wrap`ped address, its value read against the memory as it stands, `store` at offset `CELL_BYTES * j`).
+     Record { caps: Vec<Src<'t>>, alloc: &'t Row, extend: &'t Row, wrap: &'t Row, store: &'t Row },
++    /// SPIKE: `Let(value, body)`: `value` evaluated once; `body` reads its word as `Param(width + k)` for the k-th enclosing let.
++    Let(Box<Src<'t>>, Box<Src<'t>>),
+ }
+ 
+ impl<'t> Src<'t> {
+@@ -123,6 +125,10 @@ pub fn cps(w: &Machine, e: &SEnv, c: &mut Cx, mu: Expr, s: &Src, k: &dyn Fn(&mut
+     tatic_kernel::grow(|| match s {
+         Src::Param(i) => k(c, c.at(e.params[*i]), mu),
+         Src::Lit(v) => k(c, lit(e.n, *v), mu),
++        Src::Let(value, body) => cps(w, e, c, mu, value, &|c, x, after| {
++            let (x, after) = (c.mark(x), c.mark(after));
++            cps(w, &e.bind(x), c, c.at(after), body, k)
++        }),
+         Src::Op(row, operand, args) => cps_args(w, e, c, mu, args, vec![], &|c, xs, after| {
+             let after = c.mark(after);
+             let words: Vec<Expr> = xs.iter().map(|x| c.at(*x)).collect();
+diff --git a/crates/tatic-wasm/src/machine/statement.rs b/crates/tatic-wasm/src/machine/statement.rs
+index 680638c8..41529a1e 100644
+--- a/crates/tatic-wasm/src/machine/statement.rs
++++ b/crates/tatic-wasm/src/machine/statement.rs
+@@ -34,6 +34,7 @@ use std::cell::RefCell;
+ /// `ch` that stands for `choose` (`Ctxt::ch`), the outer fuel, the entry's own module
+ /// position and the callees' source functions (`S_N^c`, by module position); a closure call's table is the site's own
+ /// (`Src::Apply`'s class).
++#[derive(Clone)]
+ pub struct SEnv {
+     pub n: usize,
+     pub r: At,
+@@ -50,6 +51,12 @@ pub struct SEnv {
+ }
+ 
+ impl SEnv {
++    /// SPIKE: this environment with the word `x` appended to the parameters (a `Let`'s bound word).
++    pub fn bind(&self, x: At) -> SEnv {
++        let mut e = self.clone();
++        e.params.push(x);
++        e
++    }
+     /// `choose R cond t e`, through the probe.
+     pub fn choose(&self, c: &Cx, cond: Expr, t: Expr, e: Expr) -> Expr {
+         apps(c.at(self.ch), vec![c.at(self.r), cond, t, e])
