@@ -9,7 +9,9 @@ v0.15.0 (2026-12-03) and 348 after it. Five readers, each checked by a second re
 ### Where the effort went
 - **By commit subject** (one reader's classification of the 514 subjects, not rechecked, so a reading and not a
   count): goal 1 about 245, goal 2 about 193, tooling, guards and docs about 46, source syntax 16, goal 3 none. The
-  last commit under `crates/church-bv/` is of 2026-12-10 (the path's git log); from then on the work is goal 1.
+  last commit under `crates/church-bv/` was of 2026-12-10 when this was written (the path's git log; the later ones
+  there are the `and` and `xor` operator rows, 6e66ff5d, the class table's prover and its deletion, b241d164 to
+  08c848f3 in v0.17 and v0.18, all goal 1, and the v0.19 cleanup); from then on the work is goal 1.
 - **Goal 1** landed, in order: the gate as the one prover, installing on its `Accepted` alone (3871cf3c, 2026-12-05);
   the distribute step, which took the 1806-term census replay through the pipeline from 1619 to 1801 `Accepted` at
   the production cap (`docs/tier-cycle/`, "The distribute step (2026-12-11)"); the fold step, 1801 to 1805

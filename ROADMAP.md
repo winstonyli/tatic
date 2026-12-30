@@ -51,5 +51,5 @@ serves goal 1 or 2.
       the only one with a count on the named workload (`PARKED.md`, "A `let` as a frame slot"). The others have none
       today: substituting where the first-use rule refuses moves 0 of the 1,075 (the 800 are refused for size, not
       by that rule); the workload has no `rec`; no gate step takes a law; a mined operator moves no composition.
-      Open at the choice: whether the machine prover accepts a held slot (the 2026-12-28 probe's source had no
-      binder, so its refusal settled nothing).
+      A probe the same day showed the machine prover accepts a held slot against a source that binds the word
+      once; the gate's reading, the lowering and the specialiser's rule are open (same entry).

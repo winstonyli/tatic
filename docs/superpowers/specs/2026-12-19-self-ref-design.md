@@ -11,7 +11,7 @@ it after the applied entry (`docs/superpowers/specs/2026-12-21-applied-entry-des
 
 A `rec` whose body uses its own name other than as an exact call at its own level (under an inner lambda, called
 with more or fewer arguments, or answered as a closure) is declined at `OwnName` and runs interpreted. On the typed
-family (1918 terms, every term applied) 138 are declined there and 1737 are `Accepted`; the spike, each term wrapped
+family (1918 terms, every term applied) 138 are declined there and 1737 are `Accepted` (as recorded on 2026-12-21; see "Measure of done"); the spike, each term wrapped
 as its applied form in the source, makes 1814 `Accepted` (`docs/tier-cycle/`, "The applied entry (2026-12-21)"). The name let-bound, chosen by an `if` or passed on
 to a caller never compiled with a self reference there: it is contracted away or a call cycle.
 
@@ -123,7 +123,9 @@ term as its applied form in the source (it predates the built applied entry), an
 
 - The typed family (`typed_family.txt`, 1918 terms) with every term applied: `Accepted` 1737 to 1814 (the
   wrapped-source figure, to be reached on the built applied entry), none `Rejected`, no builder bug, no term `Accepted`
-  before lost; `typed_family.txt` is recorded again.
+  before lost; `typed_family.txt` is recorded again. Both figures are of the family as drawn on 2026-12-21: a563ad05
+  (2026-12-26) recorded it again after comparisons became values (the same 1918 terms), and it now has 1766 `Accepted` and 138 `OwnName` of its
+  1918 terms (`crates/tatic/tests/golden/typed_family.txt`), so the figure to reach is not measured on it.
 - The eval grid runs on the 77 new terms, trap counts reported. The WAT of every other term is unchanged (golden
   snapshots, census replay), the church-bv suite passes, and `kernel::work()` on the census is within the A/A tolerance.
 

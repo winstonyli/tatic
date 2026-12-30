@@ -1,0 +1,167 @@
+diff --git a/crates/tatic-wasm/src/machine/sim/tests.rs b/crates/tatic-wasm/src/machine/sim/tests.rs
+index 83748565..286c8144 100644
+--- a/crates/tatic-wasm/src/machine/sim/tests.rs
++++ b/crates/tatic-wasm/src/machine/sim/tests.rs
+@@ -812,3 +812,110 @@ fn prove_work_grows_linearly_in_the_layers_of_diamonds() {
+     // linear: w6 - w4 is about w4 - w2; exponential: it is about four times as large
+     assert!(w6 - w4 < 2 * (w4 - w2), "work of 2, 4, 6 layers: {w2}, {w4}, {w6}");
+ }
++
++/// Probe: `\a b. (a + b) * (a + b)` with the sum held once in a scratch slot, against the source that repeats it.
++#[test]
++fn probe_a_held_word_against_a_repeated_term() {
++    let sum = || Box::new(prim("add", Box::new(Param(0)), Box::new(Param(1))));
++    let held = vec![Ins::get(0), Ins::get(1), Ins::row("add"), Ins::set(2), Ins::get(2), Ins::get(2), Ins::row("mul")];
++    let twice = vec![Ins::get(0), Ins::get(1), Ins::row("add"), Ins::get(0), Ins::get(1), Ins::row("add"), Ins::row("mul")];
++    let wrong = vec![Ins::get(0), Ins::get(1), Ins::row("add"), Ins::set(2), Ins::get(2), Ins::get(1), Ins::row("mul")];
++    for n in [8, 64] {
++        for (name, code) in [("held", &held), ("twice", &twice), ("wrong", &wrong)] {
++            let t = std::time::Instant::now();
++            let r = run(n, &(name, 2, code.clone(), prim("mul", sum(), sum())));
++            println!("PROBE n={n} {name}: {r:?} in {:?}", t.elapsed());
++        }
++    }
++}
++
++/// SPIKE: like `run`, answering the kernel work of proving and checking as well.
++fn run_work(n: usize, (_, arity, code, src): &Case) -> (Result<(), String>, u64) {
++    let out = std::sync::Mutex::new((Ok(()), 0));
++    std::thread::scope(|s| {
++        std::thread::Builder::new()
++            .stack_size(tatic_kernel::CHECK_STACK)
++            .spawn_scoped(s, || {
++                let t = crate::wasm::table();
++                let w = Machine { n, fw: 0, table: t };
++                let entry = Entry { width: *arity, env: EnvAccess::Direct, code: code.clone() };
++                let f = crate::machine::source::src_fn(Machine { n, fw: 0, table: t }, src.clone());
++                let module = [Some(ModEntry { entry: &entry, src: &*f })];
++                let before = tatic_kernel::work();
++                let stmt = statement(&w, &module, 0, &by_width(&records_of(&module)));
++                let r = prove(&w, &module, 0, &by_width(&records_of(&module))).and_then(|proof| holds(&proof, &stmt));
++                *out.lock().unwrap() = (r, tatic_kernel::work() - before);
++            })
++            .unwrap()
++            .join()
++            .unwrap()
++    });
++    out.into_inner().unwrap()
++}
++
++/// SPIKE: the held slot against sources that bind the word once.
++#[test]
++fn probe_let_slot() {
++    let b = |i| Box::new(Bound(i));
++    let p = |i| Box::new(Param(i));
++    let sum = || Box::new(prim("add", p(0), p(1)));
++    let let_sq = || Let(0, sum(), Box::new(prim("mul", b(0), b(0))));
++    let held = vec![Ins::get(0), Ins::get(1), Ins::row("add"), Ins::set(2), Ins::get(2), Ins::get(2), Ins::row("mul")];
++    let twice = vec![Ins::get(0), Ins::get(1), Ins::row("add"), Ins::get(0), Ins::get(1), Ins::row("add"), Ins::row("mul")];
++    let wrong = vec![Ins::get(0), Ins::get(1), Ins::row("add"), Ins::set(2), Ins::get(2), Ins::get(1), Ins::row("mul")];
++    // (d1) let s = a+b in if a<b then s*2 else b+1; eager (held before the If) and sunk (computed in the then arm only)
++    let d1_src = || {
++        Let(
++            0,
++            sum(),
++            Box::new(iff("lt", p(0), p(1), Box::new(prim("mul", b(0), Box::new(Lit(2)))), Box::new(prim("add", p(1), Box::new(Lit(1)))))),
++        )
++    };
++    let d1_eager = vec![
++        Ins::get(0), Ins::get(1), Ins::row("add"), Ins::set(2),
++        Ins::get(0), Ins::get(1), Ins::row("lt"),
++        Ins::If(vec![Ins::get(2), Ins::konst(2), Ins::row("mul")], vec![Ins::get(1), Ins::konst(1), Ins::row("add")]),
++    ];
++    let d1_sunk = vec![
++        Ins::get(0), Ins::get(1), Ins::row("lt"),
++        Ins::If(
++            vec![Ins::get(0), Ins::get(1), Ins::row("add"), Ins::set(2), Ins::get(2), Ins::konst(2), Ins::row("mul")],
++            vec![Ins::get(1), Ins::konst(1), Ins::row("add")],
++        ),
++    ];
++    // (d2) let q = a mod b in q + q (the row with a domain guard)
++    let d2_src = || Let(0, Box::new(prim("mod", p(0), p(1))), Box::new(prim("add", b(0), b(0))));
++    let d2_held = vec![Ins::get(0), Ins::get(1), Ins::row("mod"), Ins::set(2), Ins::get(2), Ins::get(2), Ins::row("add")];
++    let d2_twice = vec![Ins::get(0), Ins::get(1), Ins::row("mod"), Ins::get(0), Ins::get(1), Ins::row("mod"), Ins::row("add")];
++    // (e) let s = a+b in let t = s*a in t + s
++    let e_src = || Let(0, sum(), Box::new(Let(1, Box::new(prim("mul", b(0), p(0))), Box::new(prim("add", b(1), b(0))))));
++    let e_held = vec![
++        Ins::get(0), Ins::get(1), Ins::row("add"), Ins::set(2),
++        Ins::get(2), Ins::get(0), Ins::row("mul"), Ins::set(3),
++        Ins::get(3), Ins::get(2), Ins::row("add"),
++    ];
++    let e_wrong = vec![
++        Ins::get(0), Ins::get(1), Ins::row("add"), Ins::set(2),
++        Ins::get(2), Ins::get(0), Ins::row("mul"), Ins::set(3),
++        Ins::get(2), Ins::get(3), Ins::row("add"),
++    ];
++    let cases: Vec<(&str, Case)> = vec![
++        ("a held / let", ("", 2, held.clone(), let_sq())),
++        ("b wrong / let", ("", 2, wrong, let_sq())),
++        ("c twice / let", ("", 2, twice.clone(), let_sq())),
++        ("a' held / repeated src", ("", 2, held, prim("mul", sum(), sum()))),
++        ("a'' twice / repeated src", ("", 2, twice, prim("mul", sum(), sum()))),
++        ("d1 eager / let-if", ("", 2, d1_eager, d1_src())),
++        ("d1 sunk / let-if", ("", 2, d1_sunk, d1_src())),
++        ("d2 held / let-mod", ("", 2, d2_held, d2_src())),
++        ("d2 twice / let-mod", ("", 2, d2_twice, d2_src())),
++        ("e held / nested", ("", 2, e_held, e_src())),
++        ("e wrong / nested", ("", 2, e_wrong, e_src())),
++    ];
++    for n in [8, 64] {
++        for (name, case) in &cases {
++            let (r, work) = run_work(n, case);
++            println!("LET n={n} {name}: {} work={work}", match r { Ok(()) => "PROVED".to_string(), Err(e) => format!("REFUSED({e})") });
++        }
++    }
++}
+diff --git a/crates/tatic-wasm/src/machine/source.rs b/crates/tatic-wasm/src/machine/source.rs
+index 6f3181cd..95aebd73 100644
+--- a/crates/tatic-wasm/src/machine/source.rs
++++ b/crates/tatic-wasm/src/machine/source.rs
+@@ -31,6 +31,9 @@ pub enum Src<'t> {
+     /// The captures `caps`, stored in order into a fresh block (`alloc` of `CELL_BYTES * |caps|` bytes, `extend`; each
+     /// capture `wrap`ped address, its value read against the memory as it stands, `store` at offset `CELL_BYTES * j`).
+     Record { caps: Vec<Src<'t>>, alloc: &'t Row, extend: &'t Row, wrap: &'t Row, store: &'t Row },
++    /// SPIKE: `Let(id, value, body)`: `value` evaluated once, its word read in `body` by `Bound(id)` (ids unique per let).
++    Let(usize, Box<Src<'t>>, Box<Src<'t>>),
++    Bound(usize),
+ }
+ 
+ impl<'t> Src<'t> {
+@@ -123,6 +126,15 @@ pub fn cps(w: &Machine, e: &SEnv, c: &mut Cx, mu: Expr, s: &Src, k: &dyn Fn(&mut
+     tatic_kernel::grow(|| match s {
+         Src::Param(i) => k(c, c.at(e.params[*i]), mu),
+         Src::Lit(v) => k(c, lit(e.n, *v), mu),
++        Src::Bound(id) => {
++            let x = *e.bound.borrow().get(id).expect("a Bound outside its Let");
++            k(c, c.at(x), mu)
++        }
++        Src::Let(id, value, body) => cps(w, e, c, mu, value, &|c, x, after| {
++            let (x, after) = (c.mark(x), c.mark(after));
++            e.bound.borrow_mut().insert(*id, x);
++            cps(w, e, c, c.at(after), body, k)
++        }),
+         Src::Op(row, operand, args) => cps_args(w, e, c, mu, args, vec![], &|c, xs, after| {
+             let after = c.mark(after);
+             let words: Vec<Expr> = xs.iter().map(|x| c.at(*x)).collect();
+diff --git a/crates/tatic-wasm/src/machine/statement.rs b/crates/tatic-wasm/src/machine/statement.rs
+index 680638c8..8ccf8d6c 100644
+--- a/crates/tatic-wasm/src/machine/statement.rs
++++ b/crates/tatic-wasm/src/machine/statement.rs
+@@ -47,6 +47,8 @@ pub struct SEnv {
+     pub fuel: At,
+     pub own: usize,
+     pub callees: Vec<(usize, At)>,
++    /// SPIKE: the words a `Src::Let` has bound so far, by the let's id.
++    pub bound: std::cell::RefCell<std::collections::HashMap<usize, At>>,
+ }
+ 
+ impl SEnv {
+@@ -274,7 +276,7 @@ impl<'t> G<'t> {
+                 c.lam(mt, |c, mu| {
+                     let rs = self.ret_m(c, r, mem.mem);
+                     c.lam(rs, |c, ks| {
+-                        let env = SEnv { n, r, mem, z, g, params: xs.to_vec(), ch, fuel, own, callees: callees.to_vec() };
++                        let env = SEnv { n, r, mem, z, g, params: xs.to_vec(), ch, fuel, own, callees: callees.to_vec(), bound: Default::default() };
+                         src(c, &env, c.at(mu), &|c, v, after| app2(c.at(ks), v, after))
+                     })
+                 })
