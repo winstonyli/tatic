@@ -44,7 +44,8 @@ serves goal 1 or 2.
 - v0.19 **Cleanup** - Every item of a surveyed cleanup plan (code only tests reach, test helpers and mechanisms that
   do one job twice, stale docs and parked entries) has an outcome, so that what v0.16 to v0.18 retired leaves
   nothing behind it, with every verdict and count unchanged.
-    - Done when: the plan (2026-12-29-cleanup.md under `docs/superpowers/plans/`) is `status: done`, each item done,
+    - Done when: the plan and its second pass (2026-12-29-cleanup.md and 2026-12-29-cleanup-2.md under
+      `docs/superpowers/plans/`) are `status: done`, each item done,
       decided against with its evidence, or moved to its own plan or `PARKED.md`; the workspace suite passes and the
       1,075 compositions install and answer as `eval`, as at v0.18.
     - Chosen 2026-12-29, when v0.18 was tagged, over five candidates: a `let` as a frame slot and substituting where

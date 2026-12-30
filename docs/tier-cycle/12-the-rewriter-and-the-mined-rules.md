@@ -69,7 +69,7 @@ then by `show()` order. Those are different orders, so steps that mix them need 
 one path order. On those three batches it removes all 7 exhausted laws, but M rises from 8 to 18, with libraries mined under the
 default order.
 
-Diagnostics kept: `rule_set_kernel_check` prints `EXHAUSTED <law>` per law; `normal_forms` (deleted in 5ff5a03e) gives each side its own budget and
+Diagnostics then kept: `rule_set_kernel_check` (since ce3b4beb the `church-bv rule-set-kernel-check` subcommand) prints `EXHAUSTED <law>` per law; `normal_forms` (deleted in 5ff5a03e) gave each side its own budget and
 prints `steps a/b`.
 
 ### Cycle cut; lpo and a cycling penalty are negative results (2026-10-11)

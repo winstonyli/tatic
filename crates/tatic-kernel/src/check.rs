@@ -238,8 +238,7 @@ impl InferCache {
 /// shrinking back via `truncate` on the way out. A plain `Vec<Expr>` would
 /// make each of those binder-entry sites pay an O(current length) clone --
 /// negligible for a shallow context, but this kernel's own deeply-recursive
-/// callers can
-/// legitimately build up nontrivial context depth, turning that into
+/// callers can legitimately build up nontrivial context depth, turning that into
 /// O(depth^2) total work across one recursive descent. `im::Vector` gives
 /// the same by-value, append/truncate-at-the-end API `Ctx`'s callers
 /// already use, but backed by structural sharing: `.clone()` and
