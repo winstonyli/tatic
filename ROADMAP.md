@@ -41,16 +41,15 @@ Finished milestones are the tag messages (`git tag -n99`). What showed each of v
 and findings, is in this file's history: `git show 62cdcc4:ROADMAP.md`. Goal 3 is held (above), so the next milestone
 serves goal 1 or 2.
 
-- v0.19 **Cleanup** - Every item of a surveyed cleanup plan (code only tests reach, test helpers and mechanisms that
-  do one job twice, stale docs and parked entries) has an outcome, so that what v0.16 to v0.18 retired leaves
-  nothing behind it, with every verdict and count unchanged.
-    - Done when: the plan and its second pass (2026-12-29-cleanup.md and 2026-12-29-cleanup-2.md under
-      `docs/superpowers/plans/`) are `status: done`, each item done,
-      decided against with its evidence, or moved to its own plan or `PARKED.md`; the workspace suite passes and the
-      1,075 compositions install and answer as `eval`, as at v0.18.
-    - Chosen 2026-12-29, when v0.18 was tagged, over five candidates: a `let` as a frame slot and substituting where
-      the first-use rule refuses (`PARKED.md`, "A `let` as a frame slot", "Substituting where the first-use rule
-      refuses"), and the three left from 2026-12-26 (a test that mines an operator, the gate's own proofs as the
-      consumer of learned laws, a nested `rec`'s own name as a value: `docs/tier-cycle/`, "Status against the goals
-      and the vision (2026-12-26)", "The milestone after v0.15"). It adds no capability: it removes what the last
-      three milestones left unused, before the next one builds on it.
+- v0.20 **A let as a frame slot** - A `let` whose value is a word compiles to one frame slot, written once and read
+  at each use, with the gate proving that code against the source term, so a composition whose operator argument is
+  used twice or more is one function where it is two today.
+    - Done when: of the 1,075 compositions, the 800 that keep a callee today (275 are one function: run
+      `2026-12-29-c2-close-compositions` in `docs/runs.md`) are one function each, and all 1,075 install on the gate's
+      `Accepted` and answer as `eval`. Functions and instructions are counted; no time is claimed without a timed run.
+    - Chosen 2026-12-30, when v0.19 was tagged, after a survey of the five candidates v0.19 was chosen over: it is
+      the only one with a count on the named workload (`PARKED.md`, "A `let` as a frame slot"). The others have none
+      today: substituting where the first-use rule refuses moves 0 of the 1,075 (the 800 are refused for size, not
+      by that rule); the workload has no `rec`; no gate step takes a law; a mined operator moves no composition.
+      Open at the choice: whether the machine prover accepts a held slot (the 2026-12-28 probe's source had no
+      binder, so its refusal settled nothing).
