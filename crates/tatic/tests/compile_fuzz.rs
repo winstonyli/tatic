@@ -29,7 +29,7 @@ use tatic::jit::compile;
 use tatic::lang::eval;
 use tatic::jit::JitEngine;
 use tatic::gate;
-use tatic::lang::term::{Term, TermStore};
+use tatic::lang::term::{Hash, PrimOp, Term, TermStore};
 use tatic::jit::specialise;
 use tatic::verify::spec_check;
 
@@ -50,6 +50,19 @@ fn assert_no_ir_failures() {
 
 #[test]
 fn compiled_and_interpreted_agree_on_random_terms() {
+    compiled_and_interpreted_fuzz(&Ops::pinned());
+}
+
+/// The same fuzz with every generator drawing every operator that cannot trap (`Ops::every_safe`: `lt_u`, `shl`,
+/// `shr_u`, `or`, `and`, `xor` too, and a comparison as a value, not only as an `if` condition).
+#[test]
+fn compiled_and_interpreted_agree_on_random_terms_drawing_every_operator() {
+    let ops = Ops::every_safe();
+    let drawn = compiled_and_interpreted_fuzz(&ops);
+    assert_all_drawn(&ops, &drawn);
+}
+
+fn compiled_and_interpreted_fuzz(ops: &Ops) -> Vec<u32> {
     // Raised from 250: that default silently missed a real environment-clobbering bug in the
     // (since deleted) partial-application lowering for the entire time it was in the
     // tree -- only a background stress run at 3,000 seeds caught it. The
@@ -63,11 +76,14 @@ fn compiled_and_interpreted_agree_on_random_terms() {
 
     let mut compiled_count = 0u32;
     let mut closure_typed_installed_count = 0u32;
+    let all = ops.all_ops();
+    let mut drawn = vec![0u32; all.len()];
 
     for seed in 0..SEEDS {
         let mut rng = Rng::new(0x00C0_FFEE_1E55_u64 ^ seed);
         let mut s = TermStore::new();
-        let (h, arity, closure_typed_recursive) = gen_program(&mut rng, &mut s);
+        let (h, arity, closure_typed_recursive) = gen_program(&mut rng, &mut s, ops);
+        count_ops(&all, &s, h, &mut drawn);
 
         let mut jit = JitEngine::new();
         let mut args = vec![0i64; arity];
@@ -111,6 +127,22 @@ fn compiled_and_interpreted_agree_on_random_terms() {
         "too few closure-typed loop-carried parameter recursion was ever generated and installed (255 measured, run 2026-12-05-cc-s3-fix-fuzz) -- check gen_program's own odds"
     );
     assert_no_ir_failures();
+    drawn
+}
+
+/// For each operator of `ops`, bumps its entry of `drawn` when the printed term holds it.
+fn count_ops(ops: &[PrimOp], s: &TermStore, h: Hash, drawn: &mut [u32]) {
+    let text = tatic::lang::syntax::print(s, h);
+    for (n, op) in drawn.iter_mut().zip(ops) {
+        *n += u32::from(text.contains(&format!("({} ", op.name())));
+    }
+}
+
+/// Prints how many terms held each operator, and fails on an operator never drawn.
+fn assert_all_drawn(ops: &Ops, drawn: &[u32]) {
+    let tally: Vec<_> = ops.all_ops().iter().map(|o| o.name()).zip(drawn).collect();
+    eprintln!("terms holding each operator: {tally:?}");
+    assert!(drawn.iter().all(|&n| n > 0), "an operator of the list was never drawn: {tally:?}");
 }
 
 #[test]
@@ -130,14 +162,14 @@ fn compile_rejects_out_of_scope_terms_cleanly() {
         // sub-case below keeps drawing the exact same random values per
         // seed it always has.
         let mut s1 = TermStore::new();
-        let _ = gen_over_applied(&mut rng, &mut s1);
+        let _ = gen_over_applied(&mut rng, &mut s1, &Ops::pinned());
 
         // Likewise no longer unconditionally rejected -- see
         // `gen_inconsistent_arity`'s own docs and
         // `inconsistently_called_parameters_still_agree_with_the_interpreter`
         // below.
         let mut s2 = TermStore::new();
-        let _ = gen_inconsistent_arity(&mut rng, &mut s2);
+        let _ = gen_inconsistent_arity(&mut rng, &mut s2, &Ops::pinned());
 
         let mut s3 = TermStore::new();
         let unbound = gen_unbound_variable(&mut rng, &mut s3);
@@ -151,6 +183,16 @@ fn compile_rejects_out_of_scope_terms_cleanly() {
 
 #[test]
 fn over_applied_ill_typed_terms_still_agree_with_the_interpreter() {
+    over_applied_fuzz(&Ops::pinned());
+}
+
+#[test]
+fn over_applied_ill_typed_terms_drawing_every_operator_still_agree_with_the_interpreter() {
+    let ops = Ops::every_safe();
+    assert_all_drawn(&ops, &over_applied_fuzz(&ops));
+}
+
+fn over_applied_fuzz(ops: &Ops) -> Vec<u32> {
     // gen_over_applied always produces a genuinely ill-typed term
     // (over-applying a plain Int-returning literal lambda, never one that
     // returns a further closure -- see its own docs). compile.rs now
@@ -163,11 +205,14 @@ fn over_applied_ill_typed_terms_still_agree_with_the_interpreter() {
     // `JitEngine::apply` agrees with `eval::apply_term` on every input,
     // not just the sampled ones.
     const SEEDS: u64 = 300;
+    let all = ops.all_ops();
+    let mut drawn = vec![0u32; all.len()];
 
     for seed in 0..SEEDS {
         let mut rng = Rng::new(0x00BA_D111_0000_u64 ^ seed);
         let mut s = TermStore::new();
-        let over_applied = gen_over_applied(&mut rng, &mut s);
+        let over_applied = gen_over_applied(&mut rng, &mut s, ops);
+        count_ops(&all, &s, over_applied, &mut drawn);
 
         let interpreted = eval::apply_term(&s, over_applied, &[]);
         let mut jit = JitEngine::new();
@@ -185,10 +230,23 @@ fn over_applied_ill_typed_terms_still_agree_with_the_interpreter() {
         );
     }
     assert_no_ir_failures();
+    drawn
 }
 
 #[test]
 fn inconsistently_called_parameters_still_agree_with_the_interpreter() {
+    inconsistent_arity_fuzz(&Ops::pinned());
+}
+
+#[test]
+fn inconsistently_called_parameters_drawing_every_operator_still_agree_with_the_interpreter() {
+    let ops = Ops::every_safe();
+    // The generator draws one operator per term, so every term holds exactly one of the list.
+    let drawn = inconsistent_arity_fuzz(&ops);
+    assert_all_drawn(&ops, &drawn);
+}
+
+fn inconsistent_arity_fuzz(ops: &Ops) -> Vec<u32> {
     // gen_inconsistent_arity leaves `f` as a genuinely free parameter,
     // so whatever value it's called with is essentially always garbage
     // as a closure (the interpreter type-errors calling a plain `Int`;
@@ -203,11 +261,14 @@ fn inconsistently_called_parameters_still_agree_with_the_interpreter() {
     // what `f` happens to be.
     const SEEDS: u64 = 300;
     const SAMPLE_ARGS: [i64; 5] = [0, 1, -1, 12345, -98765];
+    let all = ops.all_ops();
+    let mut drawn = vec![0u32; all.len()];
 
     for seed in 0..SEEDS {
         let mut rng = Rng::new(0x00BA_D222_0000_u64 ^ seed);
         let mut s = TermStore::new();
-        let inconsistent = gen_inconsistent_arity(&mut rng, &mut s);
+        let inconsistent = gen_inconsistent_arity(&mut rng, &mut s, ops);
+        count_ops(&all, &s, inconsistent, &mut drawn);
 
         for &f_val in &SAMPLE_ARGS {
             let interpreted = eval::apply_term(&s, inconsistent, &[f_val]);
@@ -227,10 +288,21 @@ fn inconsistently_called_parameters_still_agree_with_the_interpreter() {
         }
     }
     assert_no_ir_failures();
+    drawn
 }
 
 #[test]
 fn a_branch_that_goes_wrong_off_the_samples_is_never_installed() {
+    off_sample_fuzz(&Ops::pinned());
+}
+
+#[test]
+fn a_branch_that_goes_wrong_off_the_samples_is_never_installed_drawing_every_operator() {
+    let ops = Ops::every_safe();
+    assert_all_drawn(&ops, &off_sample_fuzz(&ops));
+}
+
+fn off_sample_fuzz(ops: &Ops) -> Vec<u32> {
     // Every term here passes `verify()`'s samples wherever it compiles, since its bad branch is taken only at
     // `OFF_SAMPLE`. What keeps each ill-typed form out is a static gate: `typing::well_typed` (F3, §38: it declines
     // a called parameter too) or, for a closure used as an Int, the gate's reading (its number marks refuse the term
@@ -247,10 +319,13 @@ fn a_branch_that_goes_wrong_off_the_samples_is_never_installed() {
 
     let mut tally = [[[0u32; OUTCOMES.len()]; WRONG_KINDS.len()]; HOSTS.len()];
     let mut mutated = 0u32;
+    let all = ops.all_ops();
+    let mut drawn = vec![0u32; all.len()];
     for seed in 0..SEEDS {
         let mut rng = Rng::new(0x00FF_5A3F_0000_u64 ^ seed);
         let mut s = TermStore::new();
-        let (h, arity, host, kind) = gen_wrong_off_sample(&mut rng, &mut s);
+        let (h, arity, host, kind) = gen_wrong_off_sample(&mut rng, &mut s, ops);
+        count_ops(&all, &s, h, &mut drawn);
 
         let mut jit = JitEngine::new();
         for i in 0..ARGS.len().pow(arity as u32) {
@@ -315,10 +390,23 @@ fn a_branch_that_goes_wrong_off_the_samples_is_never_installed() {
         }
     }
     assert_no_ir_failures();
+    drawn
 }
 
 #[test]
 fn over_application_block_terms_compile_and_mostly_get_kernel_checked_proofs() {
+    over_application_fuzz(&Ops::pinned());
+}
+
+/// `gen_over_application_block` drawing every operator that cannot trap: every seed installs here too (run
+/// 2026-12-30-f-fuzz-new1), none over the table cap.
+#[test]
+fn over_application_block_terms_drawing_every_operator_compile_and_get_kernel_checked_proofs() {
+    let ops = Ops::every_safe();
+    assert_all_drawn(&ops, &over_application_fuzz(&ops));
+}
+
+fn over_application_fuzz(ops: &Ops) -> Vec<u32> {
     // The well-typed counterpart to `gen_over_applied`: `gen_over_application_block` is called directly, so a
     // regression in over-application's compile or proof support shows as a compilation or kernel-verification rate
     // drop, not hidden behind the "agree" check a term that fell back to the interpreter satisfies trivially.
@@ -337,16 +425,19 @@ fn over_application_block_terms_compile_and_mostly_get_kernel_checked_proofs() {
 
     let mut capped_count = 0u32;
     let mut kernel_verified_count = 0u32;
+    let all = ops.all_ops();
+    let mut drawn = vec![0u32; all.len()];
 
     for seed in 0..SEEDS {
         let mut rng = Rng::new(0x0BE5_7A55_0000_u64 ^ seed);
         let mut s = TermStore::new();
         let arity = 1 + rng.below(2) as usize;
-        let body = gen_over_application_block(&mut rng, &mut s, arity as u32, 3);
+        let body = gen_over_application_block(&mut rng, &mut s, arity as u32, 3, ops);
         let mut term = body;
         for _ in 0..arity {
             term = s.abs(term);
         }
+        count_ops(&all, &s, term, &mut drawn);
 
         let mut jit = JitEngine::new();
         let mut args = vec![0i64; arity];
@@ -395,6 +486,7 @@ fn over_application_block_terms_compile_and_mostly_get_kernel_checked_proofs() {
         "the count of well-typed over-application terms with a kernel-checked proof moved -- check the gate's reach over over-application"
     );
     assert_no_ir_failures();
+    drawn
 }
 
 /// Runs a compiled fragment directly, with no `verify()` or proof gate in
@@ -424,20 +516,21 @@ const TREE_STEPS_FLOOR: u32 = 23;
 
 #[test]
 fn specialisation_is_checked_and_preserves_meaning_on_random_terms() {
-    specialisation_fuzz(&redex_rich_ops());
+    specialisation_fuzz(&redex_rich_ops(), &Ops::pinned());
 }
 
 /// The same fuzz with `gen_redex_rich` drawing every row of the operator table (`PrimOp::all`): `lt_u`, `shl`, `shr_u`,
-/// `or`, `and` and `xor` too. This is the fuzz that refuted the plain widening of the βv step (`docs/tier-cycle/`,
-/// "An operator argument used once and first is substituted"), so it is the one a new operator most needs to reach.
+/// `or`, `and` and `xor` too, and the `gen_program` seeds drawing every operator that cannot trap (`Ops::every_safe`).
+/// This is the fuzz that refuted the plain widening of the βv step (`docs/tier-cycle/`, "An operator argument used
+/// once and first is substituted"), so it is the one a new operator most needs to reach.
 #[test]
 fn specialisation_is_checked_and_preserves_meaning_on_terms_drawing_every_operator() {
-    specialisation_fuzz(&tatic::lang::term::PrimOp::all());
+    specialisation_fuzz(&tatic::lang::term::PrimOp::all(), &Ops::every_safe());
 }
 
-/// `redex_ops` are the operators `gen_redex_rich` draws, in the seeds that use it (2 in 5); the other seeds' generators
-/// keep their own lists.
-fn specialisation_fuzz(redex_ops: &[tatic::lang::term::PrimOp]) {
+/// `redex_ops` are the operators `gen_redex_rich` draws, in the seeds that use it (2 in 5); `program_ops` those of the
+/// `gen_program` seeds (1 in 5); the other seeds' generators keep their own lists.
+fn specialisation_fuzz(redex_ops: &[tatic::lang::term::PrimOp], program_ops: &Ops) {
     const SEEDS: u64 = 1000;
     const SAMPLE_VALUES: [i64; 7] = [0, 1, -1, 2, -3, 10, -20];
     let engine = wasmtime::Engine::default();
@@ -487,7 +580,7 @@ fn specialisation_fuzz(redex_ops: &[tatic::lang::term::PrimOp]) {
                 (h, arity, true)
             }
             _ => {
-                let (h, arity, _) = gen_program(&mut rng, &mut s);
+                let (h, arity, _) = gen_program(&mut rng, &mut s, program_ops);
                 (h, arity, false)
             }
         };

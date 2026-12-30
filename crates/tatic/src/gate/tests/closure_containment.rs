@@ -68,7 +68,20 @@ fn every_closure_call_the_interpreter_makes_on_a_fixture_is_in_its_sites_class()
 /// partial applications and calls through a parameter.
 #[test]
 fn every_closure_call_the_interpreter_makes_on_a_generated_term_is_in_its_sites_class() {
-    use crate::testing::fuzz_gen::{gen_program, gen_redex_rich};
+    use crate::testing::fuzz_gen::{redex_rich_ops, Ops};
+    generated_terms_stay_in_their_sites_class(&Ops::pinned(), &redex_rich_ops());
+}
+
+/// The same terms with `gen_program` drawing every operator that cannot trap (`Ops::every_safe`) and the redex-rich
+/// terms every row of the operator table (`PrimOp::all`).
+#[test]
+fn every_closure_call_on_a_generated_term_drawing_every_operator_is_in_its_sites_class() {
+    use crate::testing::fuzz_gen::Ops;
+    generated_terms_stay_in_their_sites_class(&Ops::every_safe(), &crate::lang::term::PrimOp::all());
+}
+
+fn generated_terms_stay_in_their_sites_class(ops: &crate::testing::fuzz_gen::Ops, redex_ops: &[crate::lang::term::PrimOp]) {
+    use crate::testing::fuzz_gen::{gen_program, gen_redex_rich_with};
     use tatic_rng::SplitMix64 as Rng;
     const SEEDS: u64 = 400;
     let (mut read, mut calls, mut bad) = (0, 0, vec![]);
@@ -77,9 +90,9 @@ fn every_closure_call_the_interpreter_makes_on_a_generated_term_is_in_its_sites_
             let mut rng = Rng::new(0x00C0_17A1_0000_u64 ^ (kind << 32) ^ seed);
             let mut s = TermStore::new();
             let h = if kind == 0 {
-                gen_program(&mut rng, &mut s).0
+                gen_program(&mut rng, &mut s, ops).0
             } else {
-                let e = gen_redex_rich(&mut rng, &mut s, 2, 4);
+                let e = gen_redex_rich_with(&mut rng, &mut s, 2, 4, redex_ops);
                 let inner = s.abs(e);
                 s.abs(inner)
             };

@@ -8,16 +8,49 @@ use tatic_rng::SplitMix64 as Rng;
 
 pub const MAX_LIT: i64 = 50;
 
-pub fn random_arith_op(rng: &mut Rng) -> PrimOp {
-    // Div/Mod deliberately excluded: a div-by-zero Err on both readings
-    // still "agrees" (see the comparison below), but it's noise unrelated
-    // to what this fuzzer is actually chasing (closure/capture indexing),
-    // and skewing generation toward hitting it wastes trials.
-    [PrimOp::named("add").unwrap(), PrimOp::named("sub").unwrap(), PrimOp::named("mul").unwrap()][rng.below(3) as usize]
+/// The operators the generators draw, the one place the lists live. `pinned()` is what the pinned tests draw: their
+/// draws depend on these lists and their order. `every_safe()` is every row of the operator table (`PrimOp::all`) that
+/// cannot trap, with a comparison drawn where a value is wanted too.
+pub struct Ops {
+    /// Drawn where an `Int` value is wanted: `gen_expr`'s operator node and the recursions' accumulators.
+    pub arith: Vec<PrimOp>,
+    /// Drawn for an `if` condition (`gen_cond`).
+    pub cmp: Vec<PrimOp>,
 }
 
-pub fn random_cmp_op(rng: &mut Rng) -> PrimOp {
-    [PrimOp::named("lt").unwrap(), PrimOp::named("le").unwrap(), PrimOp::named("eq").unwrap()][rng.below(3) as usize]
+impl Ops {
+    pub fn pinned() -> Ops {
+        let named = |ns: [&str; 3]| ns.map(|n| PrimOp::named(n).unwrap()).to_vec();
+        Ops { arith: named(["add", "sub", "mul"]), cmp: named(["lt", "le", "eq"]) }
+    }
+
+    /// Every operator but `div` and `mod`, which trap on a zero divisor: a trap `Err`s on both readings and still
+    /// "agrees", so drawing it is noise unrelated to what these fuzzers chase (closure and capture indexing), and it
+    /// would skew generation toward hitting it. `arith` holds the comparisons as well.
+    pub fn every_safe() -> Ops {
+        let safe: Vec<PrimOp> = PrimOp::all().into_iter().filter(|o| !["div", "mod"].contains(&o.name())).collect();
+        let cmp = safe.iter().copied().filter(|o| ["lt", "le", "eq", "lt_u"].contains(&o.name())).collect();
+        Ops { arith: safe, cmp }
+    }
+
+    /// The names of `arith` and `cmp` together, for a test to count what was drawn.
+    pub fn all_ops(&self) -> Vec<PrimOp> {
+        let mut v = self.arith.clone();
+        for o in &self.cmp {
+            if !v.contains(o) {
+                v.push(*o);
+            }
+        }
+        v
+    }
+}
+
+pub fn random_arith_op(rng: &mut Rng, ops: &Ops) -> PrimOp {
+    ops.arith[rng.below(ops.arith.len() as u32) as usize]
+}
+
+pub fn random_cmp_op(rng: &mut Rng, ops: &Ops) -> PrimOp {
+    ops.cmp[rng.below(ops.cmp.len() as u32) as usize]
 }
 
 pub fn gen_leaf(rng: &mut Rng, s: &mut TermStore, scope: u32) -> Hash {
@@ -28,10 +61,10 @@ pub fn gen_leaf(rng: &mut Rng, s: &mut TermStore, scope: u32) -> Hash {
     }
 }
 
-pub fn gen_cond(rng: &mut Rng, s: &mut TermStore, scope: u32, fuel: u32) -> Hash {
-    let a = gen_expr(rng, s, scope, fuel);
-    let b = gen_expr(rng, s, scope, fuel);
-    let op = random_cmp_op(rng);
+pub fn gen_cond(rng: &mut Rng, s: &mut TermStore, scope: u32, fuel: u32, ops: &Ops) -> Hash {
+    let a = gen_expr(rng, s, scope, fuel, ops);
+    let b = gen_expr(rng, s, scope, fuel, ops);
+    let op = random_cmp_op(rng, ops);
     s.prim(op, a, b)
 }
 
@@ -40,25 +73,25 @@ pub fn gen_cond(rng: &mut Rng, s: &mut TermStore, scope: u32, fuel: u32) -> Hash
 /// levels of structure. Always denotes an `Int` on both readings --
 /// `gen_closure_block` never leaves a bare closure value where an `Int`
 /// is expected.
-pub fn gen_expr(rng: &mut Rng, s: &mut TermStore, scope: u32, fuel: u32) -> Hash {
+pub fn gen_expr(rng: &mut Rng, s: &mut TermStore, scope: u32, fuel: u32, ops: &Ops) -> Hash {
     if fuel == 0 || rng.below(3) == 0 {
         return gen_leaf(rng, s, scope);
     }
     match rng.below(5) {
         0 => {
-            let a = gen_expr(rng, s, scope, fuel - 1);
-            let b = gen_expr(rng, s, scope, fuel - 1);
-            let op = random_arith_op(rng);
+            let a = gen_expr(rng, s, scope, fuel - 1, ops);
+            let b = gen_expr(rng, s, scope, fuel - 1, ops);
+            let op = random_arith_op(rng, ops);
             s.prim(op, a, b)
         }
         1 => {
-            let c = gen_cond(rng, s, scope, fuel - 1);
-            let t = gen_expr(rng, s, scope, fuel - 1);
-            let e = gen_expr(rng, s, scope, fuel - 1);
+            let c = gen_cond(rng, s, scope, fuel - 1, ops);
+            let t = gen_expr(rng, s, scope, fuel - 1, ops);
+            let e = gen_expr(rng, s, scope, fuel - 1, ops);
             s.if_(c, t, e)
         }
-        2 | 3 => gen_closure_block(rng, s, scope, fuel - 1),
-        _ => gen_over_application_block(rng, s, scope, fuel - 1),
+        2 | 3 => gen_closure_block(rng, s, scope, fuel - 1, ops),
+        _ => gen_over_application_block(rng, s, scope, fuel - 1, ops),
     }
 }
 
@@ -69,10 +102,10 @@ pub fn gen_expr(rng: &mut Rng, s: &mut TermStore, scope: u32, fuel: u32) -> Hash
 /// closure with the remaining arguments, exercising the compile-time
 /// partial-application desugaring the same way. Either way the result is
 /// always a plain `Int`, safe to embed anywhere `gen_expr` is used.
-pub fn gen_closure_block(rng: &mut Rng, s: &mut TermStore, scope: u32, fuel: u32) -> Hash {
+pub fn gen_closure_block(rng: &mut Rng, s: &mut TermStore, scope: u32, fuel: u32, ops: &Ops) -> Hash {
     let inner_arity = 1 + rng.below(2); // 1 or 2
     let inner_scope = scope + inner_arity;
-    let inner_body = gen_expr(rng, s, inner_scope, fuel);
+    let inner_body = gen_expr(rng, s, inner_scope, fuel, ops);
     let mut inner = inner_body;
     for _ in 0..inner_arity {
         inner = s.abs(inner);
@@ -81,7 +114,7 @@ pub fn gen_closure_block(rng: &mut Rng, s: &mut TermStore, scope: u32, fuel: u32
     let supplied = rng.below(inner_arity + 1); // 0..=inner_arity
     let mut applied = inner;
     for _ in 0..supplied {
-        let arg = gen_expr(rng, s, scope, fuel);
+        let arg = gen_expr(rng, s, scope, fuel, ops);
         applied = s.app(applied, arg);
     }
 
@@ -92,7 +125,7 @@ pub fn gen_closure_block(rng: &mut Rng, s: &mut TermStore, scope: u32, fuel: u32
     let remaining = inner_arity - supplied;
     let mut remaining_args = Vec::new();
     for _ in 0..remaining {
-        remaining_args.push(gen_expr(rng, s, scope, fuel));
+        remaining_args.push(gen_expr(rng, s, scope, fuel, ops));
     }
 
     // caller = \g y1..yk. g(y1,...,yk) -- arity 1+remaining, binds nothing
@@ -130,24 +163,24 @@ pub fn gen_closure_block(rng: &mut Rng, s: &mut TermStore, scope: u32, fuel: u32
 /// capture from the root's own parameters, not just the outer `scope`,
 /// matching `gen_closure_block`'s own capturing convention. Always
 /// resolves to a plain `Int`, safe to embed anywhere `gen_expr` is used.
-pub fn gen_over_application_block(rng: &mut Rng, s: &mut TermStore, scope: u32, fuel: u32) -> Hash {
+pub fn gen_over_application_block(rng: &mut Rng, s: &mut TermStore, scope: u32, fuel: u32, ops: &Ops) -> Hash {
     let root_arity = 1 + rng.below(2); // 1 or 2
     let extra_arity = 1 + rng.below(2); // 1 or 2
     let inner_scope = root_arity + extra_arity;
 
-    let inner_body1 = gen_expr(rng, s, inner_scope, fuel);
+    let inner_body1 = gen_expr(rng, s, inner_scope, fuel, ops);
     let mut closure1 = inner_body1;
     for _ in 0..extra_arity {
         closure1 = s.abs(closure1);
     }
 
-    let inner_body2 = gen_expr(rng, s, inner_scope, fuel);
+    let inner_body2 = gen_expr(rng, s, inner_scope, fuel, ops);
     let mut closure2 = inner_body2;
     for _ in 0..extra_arity {
         closure2 = s.abs(closure2);
     }
 
-    let cond = gen_cond(rng, s, root_arity, fuel);
+    let cond = gen_cond(rng, s, root_arity, fuel, ops);
     let root_body = s.if_(cond, closure1, closure2);
     let mut root = root_body;
     for _ in 0..root_arity {
@@ -156,16 +189,16 @@ pub fn gen_over_application_block(rng: &mut Rng, s: &mut TermStore, scope: u32, 
 
     let mut applied = root;
     for _ in 0..(root_arity + extra_arity) {
-        let arg = gen_expr(rng, s, scope, fuel);
+        let arg = gen_expr(rng, s, scope, fuel, ops);
         applied = s.app(applied, arg);
     }
     applied
 }
 
 /// `\x1..xn. gen_expr(...)` -- not self-recursive, arity 1 or 2.
-pub fn gen_non_recursive(rng: &mut Rng, s: &mut TermStore) -> (Hash, usize) {
+pub fn gen_non_recursive(rng: &mut Rng, s: &mut TermStore, ops: &Ops) -> (Hash, usize) {
     let arity = 1 + rng.below(2) as usize;
-    let body = gen_expr(rng, s, arity as u32, 3);
+    let body = gen_expr(rng, s, arity as u32, 3, ops);
     let mut term = body;
     for _ in 0..arity {
         term = s.abs(term);
@@ -177,13 +210,13 @@ pub fn gen_non_recursive(rng: &mut Rng, s: &mut TermStore) -> (Hash, usize) {
 /// tail-recursive (loop/br in compile.rs), 2-ary. `payload` can reference
 /// both `n` and `acc`, and may itself contain closure blocks capturing
 /// either.
-pub fn gen_tail_recursive(rng: &mut Rng, s: &mut TermStore) -> (Hash, usize) {
-    gen_tail_recursive_with(rng, s, |rng, s| gen_expr(rng, s, 2, 3))
+pub fn gen_tail_recursive(rng: &mut Rng, s: &mut TermStore, ops: &Ops) -> (Hash, usize) {
+    gen_tail_recursive_with(rng, s, ops, |rng, s| gen_expr(rng, s, 2, 3, ops))
 }
 
 /// `gen_tail_recursive`, with `payload` (over `n` = `Var(1)` and `acc` =
 /// `Var(0)`) generated by the caller.
-pub fn gen_tail_recursive_with(rng: &mut Rng, s: &mut TermStore, payload: impl FnOnce(&mut Rng, &mut TermStore) -> Hash) -> (Hash, usize) {
+pub fn gen_tail_recursive_with(rng: &mut Rng, s: &mut TermStore, ops: &Ops, payload: impl FnOnce(&mut Rng, &mut TermStore) -> Hash) -> (Hash, usize) {
     let n = s.var(1);
     let zero = s.lit(0);
     let cond = s.prim(PrimOp::named("le").unwrap(), n, zero);
@@ -193,7 +226,7 @@ pub fn gen_tail_recursive_with(rng: &mut Rng, s: &mut TermStore, payload: impl F
     let n_minus_1 = s.prim(PrimOp::named("sub").unwrap(), n2, one);
     let f = s.var(2);
     let payload = payload(rng, s);
-    let op = random_arith_op(rng);
+    let op = random_arith_op(rng, ops);
     let acc2 = s.var(0);
     let new_acc = s.prim(op, acc2, payload);
     let rec_call = s.app2(f, n_minus_1, new_acc);
@@ -210,24 +243,24 @@ pub fn gen_tail_recursive_with(rng: &mut Rng, s: &mut TermStore, payload: impl F
 /// something from its own scope, the exact shape a real bug was found in
 /// (`compile_var_read`'s, now `build_read`'s, capture-slot formula didn't match `free_vars`'s
 /// for a self-recursive function with a genuine outward capture).
-pub fn gen_non_tail_recursive(rng: &mut Rng, s: &mut TermStore) -> (Hash, usize) {
-    gen_non_tail_recursive_with(rng, s, |rng, s| gen_expr(rng, s, 1, 3))
+pub fn gen_non_tail_recursive(rng: &mut Rng, s: &mut TermStore, ops: &Ops) -> (Hash, usize) {
+    gen_non_tail_recursive_with(rng, s, ops, |rng, s| gen_expr(rng, s, 1, 3, ops))
 }
 
 /// `gen_non_tail_recursive`, with `payload` (over `n` = `Var(0)`)
 /// generated by the caller.
-pub fn gen_non_tail_recursive_with(rng: &mut Rng, s: &mut TermStore, payload: impl FnOnce(&mut Rng, &mut TermStore) -> Hash) -> (Hash, usize) {
+pub fn gen_non_tail_recursive_with(rng: &mut Rng, s: &mut TermStore, ops: &Ops, payload: impl FnOnce(&mut Rng, &mut TermStore) -> Hash) -> (Hash, usize) {
     let n = s.var(0);
     let zero = s.lit(0);
     let cond = s.prim(PrimOp::named("le").unwrap(), n, zero);
-    let base = gen_expr(rng, s, 1, 2);
+    let base = gen_expr(rng, s, 1, 2, ops);
     let n2 = s.var(0);
     let one = s.lit(1);
     let n_minus_1 = s.prim(PrimOp::named("sub").unwrap(), n2, one);
     let f = s.var(1);
     let rec_call = s.app(f, n_minus_1);
     let payload = payload(rng, s);
-    let op = random_arith_op(rng);
+    let op = random_arith_op(rng, ops);
     let else_branch = s.prim(op, payload, rec_call);
     let body = s.if_(cond, base, else_branch);
     let abs = s.abs(body);
@@ -251,12 +284,12 @@ pub fn gen_non_tail_recursive_with(rng: &mut Rng, s: &mut TermStore, payload: im
 /// Returns the wrapped, runnable term (`Hash`, arity 2) and its arity. The gate reads
 /// the wrapped term itself, so whether the JIT installs it (`is_kernel_verified`) is the
 /// check, below.
-pub fn gen_closure_typed_recursive(rng: &mut Rng, s: &mut TermStore) -> (Hash, usize) {
+pub fn gen_closure_typed_recursive(rng: &mut Rng, s: &mut TermStore, ops: &Ops) -> (Hash, usize) {
     let x = s.var(0);
     let n = s.var(1);
     let g = s.var(2);
-    let payload = gen_expr(rng, s, 2, 2); // scope: x=Var(0), n=Var(1) -- g excluded, it's Clo-typed
-    let op = random_arith_op(rng);
+    let payload = gen_expr(rng, s, 2, 2, ops); // scope: x=Var(0), n=Var(1) -- g excluded, it's Clo-typed
+    let op = random_arith_op(rng, ops);
     let gx = s.app(g, x);
     let new_x = s.prim(op, gx, payload);
     let zero = s.lit(0);
@@ -276,7 +309,7 @@ pub fn gen_closure_typed_recursive(rng: &mut Rng, s: &mut TermStore) -> (Hash, u
     // g_init = \y. gen_expr(...) -- non-capturing, matching the `inc` used
     // by benches::closure_typed_loop_carried_parameter_loop and
     // jit::tests::a_closure_typed_loop_carried_parameter_compiles_and_is_kernel_verified.
-    let g_body = gen_expr(rng, s, 1, 2);
+    let g_body = gen_expr(rng, s, 1, 2, ops);
     let g_init = s.abs(g_body);
 
     let n2 = s.var(1);
@@ -290,22 +323,22 @@ pub fn gen_closure_typed_recursive(rng: &mut Rng, s: &mut TermStore) -> (Hash, u
 }
 
 /// The term, its arity, and whether it is a closure-typed loop-carried parameter recursion.
-pub fn gen_program(rng: &mut Rng, s: &mut TermStore) -> (Hash, usize, bool) {
+pub fn gen_program(rng: &mut Rng, s: &mut TermStore, ops: &Ops) -> (Hash, usize, bool) {
     match rng.below(4) {
         0 => {
-            let (h, arity) = gen_non_recursive(rng, s);
+            let (h, arity) = gen_non_recursive(rng, s, ops);
             (h, arity, false)
         }
         1 => {
-            let (h, arity) = gen_tail_recursive(rng, s);
+            let (h, arity) = gen_tail_recursive(rng, s, ops);
             (h, arity, false)
         }
         2 => {
-            let (h, arity) = gen_non_tail_recursive(rng, s);
+            let (h, arity) = gen_non_tail_recursive(rng, s, ops);
             (h, arity, false)
         }
         _ => {
-            let (h, arity) = gen_closure_typed_recursive(rng, s);
+            let (h, arity) = gen_closure_typed_recursive(rng, s, ops);
             (h, arity, true)
         }
     }
@@ -324,9 +357,9 @@ pub fn gen_program(rng: &mut Rng, s: &mut TermStore) -> (Hash, usize, bool) {
 /// back to the interpreter, rather than by
 /// `compile_rejects_out_of_scope_terms_cleanly` (which is about `try_compile`
 /// alone).
-pub fn gen_over_applied(rng: &mut Rng, s: &mut TermStore) -> Hash {
+pub fn gen_over_applied(rng: &mut Rng, s: &mut TermStore, ops: &Ops) -> Hash {
     let arity = 1 + rng.below(2);
-    let body = gen_expr(rng, s, arity, 2);
+    let body = gen_expr(rng, s, arity, 2, ops);
     let mut lit = body;
     for _ in 0..arity {
         lit = s.abs(lit);
@@ -352,7 +385,7 @@ pub fn gen_over_applied(rng: &mut Rng, s: &mut TermStore) -> Hash {
 /// `compile::tests` for hand-built, well-typed, runnable versions of this
 /// same shape (bound to a real literal lambda, with only one of the two
 /// call sites ever actually reached at runtime).
-pub fn gen_inconsistent_arity(rng: &mut Rng, s: &mut TermStore) -> Hash {
+pub fn gen_inconsistent_arity(rng: &mut Rng, s: &mut TermStore, ops: &Ops) -> Hash {
     let k1 = 1 + rng.below(2);
     let k2 = k1 + 1 + rng.below(2); // always different from k1
     let f1 = s.var(0);
@@ -367,7 +400,7 @@ pub fn gen_inconsistent_arity(rng: &mut Rng, s: &mut TermStore) -> Hash {
         let arg = s.lit(rng.i64_range(-MAX_LIT, MAX_LIT));
         call2 = s.app(call2, arg);
     }
-    let op = random_arith_op(rng);
+    let op = random_arith_op(rng, ops);
     let body = s.prim(op, call1, call2);
     s.abs(body)
 }
@@ -413,28 +446,28 @@ pub fn gen_outer_leaf(rng: &mut Rng, s: &mut TermStore, skip: u32, scope: u32) -
 ///
 /// where `body` captures a parameter, so the specialiser keeps `g` (used
 /// twice) abstract. `eval` gives an `Int`; the compiled fragment traps.
-pub fn gen_goes_wrong(rng: &mut Rng, s: &mut TermStore, scope: u32) -> (Hash, usize) {
+pub fn gen_goes_wrong(rng: &mut Rng, s: &mut TermStore, scope: u32, ops: &Ops) -> (Hash, usize) {
     let kind = rng.below(WRONG_KINDS.len() as u32) as usize;
     let h = match kind {
         0 => {
-            let body = gen_expr(rng, s, scope + 1, 1);
+            let body = gen_expr(rng, s, scope + 1, 1, ops);
             let clo = s.abs(body);
-            let e = gen_expr(rng, s, scope, 1);
-            let op = random_arith_op(rng);
+            let e = gen_expr(rng, s, scope, 1, ops);
+            let op = random_arith_op(rng, ops);
             if rng.below(2) == 0 { s.prim(op, clo, e) } else { s.prim(op, e, clo) }
         }
         1 => {
             // A parameter, since `compile.rs` rejects any other head that
             // isn't a lambda (`Shape::OtherCall`) and the gate never sees it.
             let f = s.var(rng.below(scope));
-            let a = gen_expr(rng, s, scope, 1);
+            let a = gen_expr(rng, s, scope, 1, ops);
             s.app(f, a)
         }
         2 => {
-            let body = gen_expr(rng, s, scope + 1, 1);
+            let body = gen_expr(rng, s, scope + 1, 1, ops);
             let lam = s.abs(body);
-            let a = gen_expr(rng, s, scope, 1);
-            let b = gen_expr(rng, s, scope, 1);
+            let a = gen_expr(rng, s, scope, 1, ops);
+            let b = gen_expr(rng, s, scope, 1, ops);
             let once = s.app(lam, a);
             s.app(once, b)
         }
@@ -452,11 +485,11 @@ pub fn gen_goes_wrong(rng: &mut Rng, s: &mut TermStore, scope: u32) -> (Hash, us
             };
             let l = half(rng, s);
             let r = half(rng, s);
-            let op = random_arith_op(rng);
+            let op = random_arith_op(rng, ops);
             let sum = s.prim(op, l, r);
             let wrap = s.abs(sum);
             // Under `\x. \y.`: `y` is Var(0), `x` Var(1), parameters from Var(2).
-            let e = gen_expr(rng, s, scope + 2, 1);
+            let e = gen_expr(rng, s, scope + 2, 1, ops);
             let captured = s.var(2 + rng.below(scope));
             let body = s.prim(PrimOp::named("add").unwrap(), e, captured);
             let y = s.abs(body);
@@ -489,15 +522,15 @@ pub const HOSTS: [&str; 4] = ["function", "tail loop", "non-tail recursion", "ca
 ///
 /// Returns the term, its arity, and indices into `HOSTS` and
 /// `WRONG_KINDS`.
-pub fn gen_wrong_off_sample(rng: &mut Rng, s: &mut TermStore) -> (Hash, usize, usize, usize) {
+pub fn gen_wrong_off_sample(rng: &mut Rng, s: &mut TermStore, ops: &Ops) -> (Hash, usize, usize, usize) {
     let mut kind = 0;
     let mut guarded = |rng: &mut Rng, s: &mut TermStore, scope: u32, x: u32| {
         let xv = s.var(x);
         let k = s.lit(OFF_SAMPLE);
         let cond = s.prim(PrimOp::named("eq").unwrap(), xv, k);
         let wrong;
-        (wrong, kind) = gen_goes_wrong(rng, s, scope);
-        let fine = gen_expr(rng, s, scope, 3);
+        (wrong, kind) = gen_goes_wrong(rng, s, scope, ops);
+        let fine = gen_expr(rng, s, scope, 3, ops);
         s.if_(cond, wrong, fine)
     };
     let host = rng.below(HOSTS.len() as u32) as usize;
@@ -511,15 +544,15 @@ pub fn gen_wrong_off_sample(rng: &mut Rng, s: &mut TermStore) -> (Hash, usize, u
             }
             (term, arity as usize)
         }
-        1 => gen_tail_recursive_with(rng, s, |rng, s| guarded(rng, s, 2, 1)),
-        2 => gen_non_tail_recursive_with(rng, s, |rng, s| guarded(rng, s, 1, 0)),
+        1 => gen_tail_recursive_with(rng, s, ops, |rng, s| guarded(rng, s, 2, 1)),
+        2 => gen_non_tail_recursive_with(rng, s, ops, |rng, s| guarded(rng, s, 1, 0)),
         _ => {
             kind = 1;
             let (x1, x2, k) = (s.var(1), s.var(0), s.lit(OFF_SAMPLE));
             let cond = s.prim(PrimOp::named("eq").unwrap(), x2, k);
-            let a = gen_expr(rng, s, 1, 1);
+            let a = gen_expr(rng, s, 1, 1, ops);
             let wrong = s.app(x1, a);
-            let fine = gen_expr(rng, s, 1, 3);
+            let fine = gen_expr(rng, s, 1, 3, ops);
             let body = s.if_(cond, wrong, fine);
             let inner = s.abs(body);
             (s.abs(inner), 2)
