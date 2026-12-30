@@ -69,7 +69,7 @@ then by `show()` order. Those are different orders, so steps that mix them need 
 one path order. On those three batches it removes all 7 exhausted laws, but M rises from 8 to 18, with libraries mined under the
 default order.
 
-Diagnostics kept: `rule_set_kernel_check` prints `EXHAUSTED <law>` per law; `normal_forms` gives each side its own budget and
+Diagnostics kept: `rule_set_kernel_check` prints `EXHAUSTED <law>` per law; `normal_forms` (deleted in 5ff5a03e) gives each side its own budget and
 prints `steps a/b`.
 
 ### Cycle cut; lpo and a cycling penalty are negative results (2026-10-11)
@@ -237,7 +237,7 @@ step budget and cycle cuts would bound it).
 
 **How many pairs overlap.** `rewrite::rule_overlaps` (syntactic unification, variables renamed apart) lists every pair whose
 left sides unify, the second at a non-variable position of the first; `OVERLAP_RULES=<file>` with the ignored test
-`rule_overlap_report` (deleted in this cleanup's PB1 commit) printed them. In the salt-1 pooled library (56 rules) all 56 rules overlap something: 1035 ordered pairs,
+`rule_overlap_report` (deleted in 5ff5a03e) printed them. In the salt-1 pooled library (56 rules) all 56 rules overlap something: 1035 ordered pairs,
 of which 817 are below the root (the inner rule rewrites a subterm the outer one would match; rule order does not decide these,
 the traversal does), 100 are at the root with one left side an instance of the other (specific first settles these), and 118 at
 the root otherwise (59 unordered pairs; there specific first is only a size-then-text tie-break). Most of the 118 are comparison

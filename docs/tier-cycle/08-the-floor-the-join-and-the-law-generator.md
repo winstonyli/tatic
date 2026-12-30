@@ -63,7 +63,7 @@ code at 9c601c3 with the oracle-headroom probe built in but none of its variable
 - **cmp3d's floor partly joins, and the joining transfers.** The added rules remove up to 42 of cmp3d's 72 floor laws and
   42 more machine proofs on its mined batches (133 to 91), with no orientation making anything worse.
 - **add3's and sbo3's do not move at all, in any orientation.** For 26 of their 29 laws the two sides already sit in one
-  rewrite cycle, and the cycle cut leaves each side at a different member of it (next bullet). Traced on one add3 law (`NF_TRACE=1 search::normal_forms`, deleted in this cleanup's PB1 commit):
+  rewrite cycle, and the cycle cut leaves each side at a different member of it (next bullet). Traced on one add3 law (`NF_TRACE=1 search::normal_forms`, deleted in 5ff5a03e):
   `add(add(x, y), sub(z, -1)) = sub(add(x, y), sub(-1, z))` cycles through `sub(add(x, y), z) -> add(sub(x, z), y)`,
   the built-in AC, and `add(sub(x, -1), add(y, z)) -> add(sub(add(x, y), -1), z)`; one side stops at
   `add(sub(add(x, y), -1), z)`, the other at `add(sub(x, -1), add(y, z))`, both members of the same cycle.

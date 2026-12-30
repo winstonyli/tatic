@@ -355,8 +355,8 @@ impl Checker<'_> {
     /// was once load-bearing: a per-instance proof search (since deleted) ran
     /// close to a native-stack budget tuned in a debug test thread, and
     /// inlining these arms back into `infer` measurably shrank its margin
-    /// and overflowed a deep-recursion test. Every traversal here, and
-    /// proof search, now runs through [`grow`] (`docs/related-work/` 31, 32), so
+    /// and overflowed a deep-recursion test. Every traversal here now
+    /// runs through [`grow`] (`docs/related-work/` 31, 32), so
     /// frame size only decides how soon a deep walk moves to a new stack
     /// segment. They are kept because smaller hot frames cost nothing, not
     /// because anything depends on them.
