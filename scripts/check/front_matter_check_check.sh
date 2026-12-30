@@ -20,4 +20,9 @@ status: done
 ' > $d/plans/f.md; git add -A; want "unclosed front matter fails" 1 'f.md: bad status: none'
 rm $d/plans/f.md; : > $d/plans/h.md; git add -A; want "an empty file fails" 1 'h.md: no front matter'
 rm $d/plans/h.md; printf -- '---\nstatus: "superseded-by: gone.md"\n---\n' > $d/specs/g.md; git add -A; want "a missing successor fails" 1 'g.md: superseded by a missing file'
+rm $d/specs/g.md; printf -- '---\nstatus: done\t\n---\n' > $d/plans/t.md; git add -A
+want "a trailing tab in the status fails" 1 't.md: bad status: done'
+rm $d/plans/t.md; printf -- '---\nstatus: bogus\n---\n' > $d/plans/a0.md; printf -- '---\nstatus: bogus\n---\n' > $d/plans/zz.md
+git add -A; rm $d/plans/a0.md
+want "a tracked file gone from the worktree does not hide a later file" 1 'zz.md: bad status: bogus'
 finish

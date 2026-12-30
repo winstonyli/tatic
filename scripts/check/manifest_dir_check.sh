@@ -5,7 +5,7 @@
 # one `crate_dir` does; data the exe needs is baked in (`include_str!`). No allowlist.
 . "$(dirname "$0")/lib.sh"
 cd "${1:-$(dirname "$0")/../..}" || exit 2
-bad=$(git ls-files 'crates/*.rs' | not_test_code | tr '\n' '\0' | xargs -0 -r awk '
+bad=$(tracked 'crates/*.rs' | tr '\0' '\n' | not_test_code | tr '\n' '\0' | xargs -0 -r awk '
   FNR == 1 { at = 0 }
   /^[[:space:]]*#\[cfg\(test\)\]/ { at = FNR }
   /env!\("CARGO_MANIFEST_DIR"\)/ && !(at && FNR - at <= 3) { print FILENAME ":" FNR }')
