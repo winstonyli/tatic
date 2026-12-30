@@ -155,16 +155,7 @@ pub(crate) fn bare_bit(t: &Term, n: usize, i: usize) -> Option<Option<(usize, us
 mod tests {
     use super::*;
 
-    struct Rng(u64);
-    impl Rng {
-        fn next(&mut self) -> u64 {
-            self.0 = self.0.wrapping_add(0x9e3779b97f4a7c15);
-            let mut z = self.0;
-            z = (z ^ (z >> 30)).wrapping_mul(0xbf58476d1ce4e5b9);
-            z = (z ^ (z >> 27)).wrapping_mul(0x94d049bb133111eb);
-            z ^ (z >> 31)
-        }
-    }
+    use tatic_rng::SplitMix64 as Rng;
 
     fn law(s: &str) -> (Term, Term) {
         let (a, b) = s.split_once(" = ").unwrap();
@@ -354,14 +345,14 @@ mod tests {
     }
 
     fn mk(rng: &mut Rng, d: usize) -> Term {
-        if d == 0 || rng.next() % 5 == 0 {
-            return match rng.next() % 5 {
+        if d == 0 || rng.next_u64() % 5 == 0 {
+            return match rng.next_u64() % 5 {
                 0 => Term::ZERO,
                 1 => Term::ONES,
                 i => Term::v(i as usize - 2),
             };
         }
-        let o = [ADD, SUB, AND, OR, XOR, SHL1, SHR1, SHR1, LT][(rng.next() % 9) as usize];
+        let o = [ADD, SUB, AND, OR, XOR, SHL1, SHR1, SHR1, LT][(rng.next_u64() % 9) as usize];
         let a = mk(rng, d - 1);
         let b = if o == SHL1 || o == SHR1 { Term::ZERO } else { mk(rng, d - 1) };
         Term::op(o, a, b)
@@ -372,7 +363,7 @@ mod tests {
     /// shallower side is aligned to the pair's lag.
     #[test]
     fn lagged_matches_interp() {
-        let mut rng = Rng(777);
+        let mut rng = Rng::new(777);
         let (mut bad, mut done, mut refused, mut unequal) = (0, 0, 0, 0);
         while done < 2000 {
             let (t, u) = (mk(&mut rng, 4), mk(&mut rng, 3));
@@ -390,11 +381,11 @@ mod tests {
                 for n in 1..=6usize {
                     let mask = (1u128 << n) - 1;
                     for _ in 0..20 {
-                        let vals: Vec<u128> = (0..3).map(|_| rng.next() as u128 & mask).collect();
+                        let vals: Vec<u128> = (0..3).map(|_| rng.next_u64() as u128 & mask).collect();
                         let want = t.interp(n, &vals);
                         let mut s = vec![false; m.carries()];
                         for p in 0..n + l + 3 {
-                            let mut u: Vec<bool> = (0..3).map(|i| if p < n { vals[i] >> p & 1 == 1 } else { rng.next() & 1 == 1 }).collect();
+                            let mut u: Vec<bool> = (0..3).map(|i| if p < n { vals[i] >> p & 1 == 1 } else { rng.next_u64() & 1 == 1 }).collect();
                             u.push(p + 1 >= n);
                             let (o, nx) = m.step(&Bools, &u, &s);
                             s = nx;

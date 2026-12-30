@@ -22,9 +22,10 @@
 //!
 //! Two complementary strategies, both checked against the same unrelated
 //! pair's `Id`-claim:
-//! - Pure random generation (`gen_expr`, adapted from `kernel_fuzz.rs`'s
-//!   own generator, widened to reference the richer postulated context
-//!   built here) of a candidate proof term.
+//! - Pure random generation (`common::gen_expr`, the generator
+//!   `kernel_fuzz.rs` uses, with this file's `gen_leaf`, widened to
+//!   reference the richer postulated context built here) of a candidate
+//!   proof term.
 //! - Mutation (`mutate_once`, a random single-node substitution or
 //!   subtree swap) of a proof that's genuinely valid for a *different*,
 //!   actually-related pair -- far more likely to land near a checker bug
@@ -34,32 +35,21 @@
 //! Deterministic (the same splitmix64 PRNG the other fuzz files use),
 //! seed-scanned, bounded generation depth.
 
+mod common;
+
+use common::gen_expr;
 use tatic_kernel::{self as kernel, Expr, Node, Postulates};
-
-struct Rng {
-    mix: tatic_rng::SplitMix64,
-    consts: bool,
-}
-
-impl Rng {
-    fn new(seed: u64) -> Self {
-        Rng { mix: tatic_rng::SplitMix64::new(seed), consts: false }
-    }
-
-    fn below(&mut self, n: u32) -> u32 {
-        self.mix.below(n)
-    }
-}
+use tatic_rng::SplitMix64 as Rng;
 
 const MAX_DEPTH: u32 = 5;
 const GLOBALS: u32 = 7;
 
-/// With `rng.consts` set, one leaf in three names a constant instead --
+/// With `consts` set, one leaf in three names a constant instead --
 /// in the constant-form context's range, or just past it -- so generated
 /// terms can reach `Const`s at all; the branch draws no random number
 /// when `consts` is false, so the existing tests' streams are untouched.
-fn gen_leaf(rng: &mut Rng, scope: u32) -> Expr {
-    if rng.consts && rng.below(3) == 0 {
+fn gen_leaf(rng: &mut Rng, scope: u32, consts: bool) -> Expr {
+    if consts && rng.below(3) == 0 {
         return kernel::mk(Node::Const(rng.below(GLOBALS + 2)));
     }
     match rng.below(4) {
@@ -73,32 +63,6 @@ fn gen_leaf(rng: &mut Rng, scope: u32) -> Expr {
                 kernel::sort(rng.below(4))
             }
         }
-    }
-}
-
-/// Same shape as `kernel_fuzz.rs`'s own generator -- duplicated rather
-/// than shared, matching this codebase's existing per-fuzz-file
-/// convention (each fuzz file is a standalone `tests/*.rs` binary; see
-/// `compile_fuzz.rs`'s own note on why the PRNG itself isn't shared
-/// either).
-fn gen_expr(rng: &mut Rng, scope: u32, depth: u32) -> Expr {
-    if depth == 0 || rng.below(4) == 0 {
-        return gen_leaf(rng, scope);
-    }
-    let d = depth - 1;
-    match rng.below(6) {
-        0 => kernel::pi(gen_expr(rng, scope, d), gen_expr(rng, scope + 1, d)),
-        1 => kernel::lam(gen_expr(rng, scope, d), gen_expr(rng, scope + 1, d)),
-        2 => kernel::app(gen_expr(rng, scope, d), gen_expr(rng, scope, d)),
-        3 => kernel::id(gen_expr(rng, scope, d), gen_expr(rng, scope, d), gen_expr(rng, scope, d)),
-        4 => kernel::refl(gen_expr(rng, scope, d)),
-        _ => kernel::jelim(
-            gen_expr(rng, scope, d),
-            gen_expr(rng, scope, d),
-            gen_expr(rng, scope, d),
-            gen_expr(rng, scope, d),
-            gen_expr(rng, scope, d),
-        ),
     }
 }
 
@@ -307,7 +271,7 @@ fn kernel_never_accepts_a_random_term_as_proving_an_unrelated_equality() {
     let claim = kernel::id(ctx.a_ty, ctx.a, ctx.b);
     for seed in 0..SEEDS {
         let mut rng = Rng::new(0xC0FF_EE00_u64 ^ seed);
-        let candidate = gen_expr(&mut rng, ctx.p.globals.len() as u32, MAX_DEPTH);
+        let candidate = gen_expr(&mut rng, ctx.p.globals.len() as u32, MAX_DEPTH, &|r, s| gen_leaf(r, s, false));
         let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| ctx.p.check(&candidate, &claim)));
         match result {
             Ok(Err(_)) => {} // expected: declined
@@ -373,7 +337,7 @@ fn the_global_environment_agrees_with_the_context() {
         let mut rng = Rng::new(0xD1FF_u64 ^ seed);
         let claim = if seed % 2 == 0 { kernel::id(ctx.a_ty, ctx.a, ctx.c) } else { kernel::id(ctx.a_ty, ctx.a, ctx.a) };
         let candidate = if seed % 3 == 0 {
-            gen_expr(&mut rng, n, MAX_DEPTH)
+            gen_expr(&mut rng, n, MAX_DEPTH, &|r, s| gen_leaf(r, s, false))
         } else {
             let base = &pool[rng.below(pool.len() as u32) as usize];
             mutate_once(&mut rng, base, n)
@@ -399,8 +363,7 @@ fn kernel_never_accepts_a_random_term_as_proving_an_unrelated_equality_in_consta
     let claim = to_consts(&kernel::id(ctx.a_ty, ctx.a, ctx.b), n, 0);
     for seed in 0..SEEDS {
         let mut rng = Rng::new(0xC0DE_C0DE_u64 ^ seed);
-        rng.consts = true;
-        let candidate = gen_expr(&mut rng, 0, MAX_DEPTH);
+        let candidate = gen_expr(&mut rng, 0, MAX_DEPTH, &|r, s| gen_leaf(r, s, true));
         let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| kernel::check_in(&g, &kernel::Ctx::new(), &candidate, &claim)));
         match result {
             Ok(Err(_)) => {}

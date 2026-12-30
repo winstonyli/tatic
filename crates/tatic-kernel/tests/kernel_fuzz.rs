@@ -22,21 +22,11 @@
 //! genuine kernel bug, not just the generator building an implausibly
 //! deep tree.
 
+mod common;
+
+use common::gen_expr;
 use tatic_kernel::{self as kernel, Expr};
-
-struct Rng {
-    mix: tatic_rng::SplitMix64,
-}
-
-impl Rng {
-    fn new(seed: u64) -> Self {
-        Rng { mix: tatic_rng::SplitMix64::new(seed) }
-    }
-
-    fn below(&mut self, n: u32) -> u32 {
-        self.mix.below(n)
-    }
-}
+use tatic_rng::SplitMix64 as Rng;
 
 const MAX_DEPTH: u32 = 6;
 const GLOBALS: u32 = 4;
@@ -76,39 +66,13 @@ fn gen_leaf(rng: &mut Rng, scope: u32) -> Expr {
     }
 }
 
-/// `scope` tracks how many binders actually enclose the expression being
-/// built (only `Pi`/`Lam`'s own second child sees one more than its
-/// parent -- matching `tatic-kernel`'s own `shift`/`subst` cutoff
-/// convention exactly), so `gen_leaf`'s "genuinely in scope" `Var` case
-/// picks an index that's actually bound somewhere, not just plausible.
-fn gen_expr(rng: &mut Rng, scope: u32, depth: u32) -> Expr {
-    if depth == 0 || rng.below(4) == 0 {
-        return gen_leaf(rng, scope);
-    }
-    let d = depth - 1;
-    match rng.below(6) {
-        0 => kernel::pi(gen_expr(rng, scope, d), gen_expr(rng, scope + 1, d)),
-        1 => kernel::lam(gen_expr(rng, scope, d), gen_expr(rng, scope + 1, d)),
-        2 => kernel::app(gen_expr(rng, scope, d), gen_expr(rng, scope, d)),
-        3 => kernel::id(gen_expr(rng, scope, d), gen_expr(rng, scope, d), gen_expr(rng, scope, d)),
-        4 => kernel::refl(gen_expr(rng, scope, d)),
-        _ => kernel::jelim(
-            gen_expr(rng, scope, d),
-            gen_expr(rng, scope, d),
-            gen_expr(rng, scope, d),
-            gen_expr(rng, scope, d),
-            gen_expr(rng, scope, d),
-        ),
-    }
-}
-
 #[test]
 fn kernel_typecheck_never_panics_on_random_expr_trees() {
     const SEEDS: u64 = 5000;
     let g = globals();
     for seed in 0..SEEDS {
         let mut rng = Rng::new(0xF00D_BABE_u64 ^ seed);
-        let e = gen_expr(&mut rng, 0, MAX_DEPTH);
+        let e = gen_expr(&mut rng, 0, MAX_DEPTH, &gen_leaf);
         let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| kernel::typecheck(&e)));
         assert!(result.is_ok(), "kernel::typecheck panicked on seed={seed}: {e:?}");
         let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| kernel::infer_in(&g, &kernel::Ctx::new(), &e)));
@@ -131,11 +95,11 @@ fn kernel_check_never_panics_on_random_lambda_against_random_pi() {
     let g = globals();
     for seed in 0..SEEDS {
         let mut rng = Rng::new(0xFEED_FACE_u64 ^ seed);
-        let dom = gen_expr(&mut rng, 0, MAX_DEPTH);
-        let body = gen_expr(&mut rng, 1, MAX_DEPTH);
+        let dom = gen_expr(&mut rng, 0, MAX_DEPTH, &gen_leaf);
+        let body = gen_expr(&mut rng, 1, MAX_DEPTH, &gen_leaf);
         let e = kernel::lam(dom, body);
-        let expected_dom = gen_expr(&mut rng, 0, MAX_DEPTH);
-        let expected_cod = gen_expr(&mut rng, 1, MAX_DEPTH);
+        let expected_dom = gen_expr(&mut rng, 0, MAX_DEPTH, &gen_leaf);
+        let expected_cod = gen_expr(&mut rng, 1, MAX_DEPTH, &gen_leaf);
         let expected = kernel::pi(expected_dom, expected_cod);
         let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| kernel::check(&kernel::Ctx::new(), &e, &expected)));
         assert!(result.is_ok(), "kernel::check panicked on seed={seed}: e={e:?} expected={expected:?}");
