@@ -152,8 +152,8 @@ fn a_held_header_for_other_representatives_fails() {
     assert!(parse_held("laws", 11, &other).is_err());
 }
 
-/// The key refinement's refuter (R8 of the plan): 4096 pseudo-random width-8 inputs, every width-4 input, every width-3
-/// input, then the screen's width-8 inputs.
+/// The key refinement's refuter (R8 of the plan): the stream filter's pseudo-random width-8 inputs (`streams.rs#width8`),
+/// every width-4 input, every width-3 input, then the screen's width-8 inputs.
 #[cfg(test)]
 struct Refuter {
     r8: ValueMemo<u8>,
@@ -163,26 +163,14 @@ struct Refuter {
 
 #[cfg(test)]
 impl Refuter {
-    const TESTS: usize = 4096;
     fn new() -> Refuter {
-        let mut seed = 0x6a09_e667_f3bc_c908u128;
-        let tvars: std::sync::Arc<[Box<[u8]>]> = (0..3)
-            .map(|_| {
-                (0..Self::TESTS)
-                    .map(|_| {
-                        seed = seed.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
-                        (seed >> 40) as u8
-                    })
-                    .collect()
-            })
-            .collect();
-        Refuter { r8: ValueMemo::new(8, Self::TESTS, tvars), e4: ValueMemo::exhaustive(4, 3), e3: ValueMemo::exhaustive(3, 3) }
+        Refuter { r8: crate::streams::width8(), e4: ValueMemo::exhaustive(4, 3), e3: ValueMemo::exhaustive(3, 3) }
     }
 
     /// An input on which `a` and `b` differ: (width, tuple).
     fn refute(&mut self, a: &Term, b: &Term) -> Option<(usize, [u128; 3])> {
         let tuple = |v: Vec<u128>| [v[0], v[1], v[2]];
-        if let Some(i) = self.r8.first_difference(a, b, Self::TESTS) {
+        if let Some(i) = self.r8.first_difference(a, b, crate::streams::WIDTH8_INPUTS) {
             return Some((8, tuple(self.r8.input(i))));
         }
         if let Some(i) = self.e4.first_difference(a, b, 1 << 12) {

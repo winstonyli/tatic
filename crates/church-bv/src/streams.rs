@@ -137,12 +137,15 @@ pub const STREAM_LEVELS: usize = 2;
 /// left to a single loop's default SPHASE.
 pub const STREAM_STRIDE: usize = 4;
 
-/// The 4096 pseudo-random width-8 inputs an open law must agree on (the probe's): width 4 only conjectured it.
-fn width8() -> ValueMemo<u8> {
+/// How many width-8 inputs `width8` holds.
+pub(crate) const WIDTH8_INPUTS: usize = 4096;
+
+/// The `WIDTH8_INPUTS` pseudo-random width-8 inputs an open law must agree on (the probe's): width 4 only conjectured it.
+pub(crate) fn width8() -> ValueMemo<u8> {
     let mut seed = 0x6a09_e667_f3bc_c908u128;
     let vars: std::sync::Arc<[Box<[u8]>]> = (0..3)
         .map(|_| {
-            (0..4096)
+            (0..WIDTH8_INPUTS)
                 .map(|_| {
                     seed = seed.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
                     (seed >> 40) as u8
@@ -150,7 +153,7 @@ fn width8() -> ValueMemo<u8> {
                 .collect()
         })
         .collect();
-    ValueMemo::new(8, 4096, vars)
+    ValueMemo::new(8, WIDTH8_INPUTS, vars)
 }
 
 /// A stream's candidates (spec §9; the probe `open_law_counts`, `docs/runs/2026-10-23/patches/open_law_counts_table.patch`):
